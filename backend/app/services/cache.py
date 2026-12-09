@@ -35,7 +35,11 @@ small while keeping the rest of the stack normal.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
+import enum
+import functools
+import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
@@ -163,3 +167,73 @@ async def invalidate(prefix: str) -> int:
         log.warning("cache.scan.failed", prefix=prefix, error=str(exc))
     log.info("cache.invalidated", prefix=prefix, count=deleted)
     return deleted
+
+
+# Arguments an endpoint receives that are not part of what it answers.
+_NOT_A_PARAMETER = {"session", "request", "response", "background_tasks"}
+
+
+def _param_value(v: object) -> object:
+    if isinstance(v, enum.Enum):
+        return v.value
+    if isinstance(v, date | datetime):
+        return v.isoformat()
+    return v
+
+
+def cached_endpoint(
+    prefix: str,
+    ttl_seconds: int,
+    *,
+    max_concurrent: int | None = None,
+    wait_seconds: float = 20.0,
+) -> Callable[[Callable[..., Awaitable[T]]], Callable[..., Awaitable[T]]]:
+    """Cache a list endpoint's answer per combination of its query parameters.
+
+    The key is ``prefix`` plus a hash of every keyword argument FastAPI passes
+    in, the database session aside, so it encodes every filter by
+    construction. ``functools.wraps`` keeps the original signature, which is
+    what FastAPI reads to build the parameters and the OpenAPI schema.
+
+    ``max_concurrent`` caps how many misses each worker computes at once.
+    The filtered law and vote lists are the heaviest queries on the site; a
+    crawler that enumerated their combinations (December 2026) started dozens
+    together on a two-core box and none finished. A request that waits longer
+    than ``wait_seconds`` for its turn gets a 503 with Retry-After instead of
+    adding to the pile.
+    """
+    semaphore = asyncio.Semaphore(max_concurrent) if max_concurrent else None
+
+    def decorate(fn: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T]]:
+        @functools.wraps(fn)
+        async def wrapper(*args: object, **kwargs: object) -> T:
+            params = {
+                k: _param_value(v) for k, v in sorted(kwargs.items()) if k not in _NOT_A_PARAMETER
+            }
+            digest = hashlib.sha1(
+                json.dumps(params, sort_keys=True, default=str).encode()
+            ).hexdigest()
+
+            async def factory() -> T:
+                if semaphore is None:
+                    return await fn(*args, **kwargs)
+                try:
+                    await asyncio.wait_for(semaphore.acquire(), wait_seconds)
+                except TimeoutError:
+                    from fastapi import HTTPException
+
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Busy, please retry shortly.",
+                        headers={"Retry-After": "30"},
+                    ) from None
+                try:
+                    return await fn(*args, **kwargs)
+                finally:
+                    semaphore.release()
+
+            return await cached(f"{prefix}{digest}", ttl_seconds, factory)
+
+        return wrapper
+
+    return decorate

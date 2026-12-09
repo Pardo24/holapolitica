@@ -40,7 +40,7 @@ from app.models import (
     Session as SessionModel,
 )
 from app.schemas import InitiativeTopicSlug, VoteProposerGroup, VoteRead
-from app.services.cache import cached
+from app.services.cache import cached, cached_endpoint
 from app.services.debate_quotes import load_debate_quotes
 from app.services.proposing_group import proposing_groups_in, resolve_proposing_group
 from app.services.vote_stage import stage_groups_for
@@ -64,6 +64,9 @@ def _split_csv(value: str | None) -> list[str]:
 
 
 @router.get("", response_model=dict)
+# Ten minutes per combination of filters, and at most two computed at once
+# per worker: see cached_endpoint. The ingest jobs clear the prefix.
+@cached_endpoint("votes:list:v1:", 600, max_concurrent=2)
 async def list_votes(
     chamber_id: int | None = Query(None, description="Filter by chamber"),
     legislature_id: int | None = Query(None, description="Filter by legislature"),

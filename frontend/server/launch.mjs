@@ -391,7 +391,29 @@ async function handle(req, res) {
   }
 
   // A miss someone else is already rendering costs nothing to wait for.
-  if (!isCrawler(req) || inflight.has(key)) return serveMiss(req, res, key);
+  if (inflight.has(key)) return serveMiss(req, res, key);
+
+  // A prefetch is the router guessing which link comes next, and a crawler
+  // that runs a real browser (December 2026: ~1,700 IPs, a plain Chrome user
+  // agent) makes one for every link it sees, filtered law lists included.
+  // Those misses take a crawler slot, and when none is free they get an
+  // empty answer at once: the router then loads that page normally if the
+  // link is followed, so a person loses only the head start.
+  if (req.headers['next-router-prefetch'] && !isCrawler(req)) {
+    if (crawlerActive >= CRAWLER_SLOTS) {
+      stats.shed++;
+      res.writeHead(204, { 'x-page-cache': 'BUSY' });
+      return res.end();
+    }
+    crawlerActive++;
+    try {
+      return await serveMiss(req, res, key);
+    } finally {
+      releaseCrawlerSlot();
+    }
+  }
+
+  if (!isCrawler(req)) return serveMiss(req, res, key);
 
   stats.crawlerMiss++;
   if (!(await crawlerSlot())) {

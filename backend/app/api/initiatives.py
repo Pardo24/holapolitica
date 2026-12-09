@@ -40,7 +40,7 @@ from app.schemas import (
     InitiativeVoteSummary,
 )
 from app.services.affected import normalise_audience_tag
-from app.services.cache import cached
+from app.services.cache import cached, cached_endpoint
 from app.services.debate_quotes import load_debate_quotes
 from app.services.law_profiles import PROFILES
 from app.services.law_text import CHANGE_TAGS
@@ -114,6 +114,9 @@ def _initiative_verdict(stage: str, result: str | None) -> str | None:
 
 
 @router.get("", response_model=dict)
+# Ten minutes per combination of filters, and at most two computed at once
+# per worker: see cached_endpoint. The ingest jobs clear the prefix.
+@cached_endpoint("initiatives:list:v1:", 600, max_concurrent=2)
 async def list_initiatives(
     legislature_id: int | None = Query(None, description="Filter by legislature"),
     chamber_id: int | None = Query(None, description="Filter by chamber"),

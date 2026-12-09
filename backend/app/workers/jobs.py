@@ -79,6 +79,9 @@ async def _invalidate_aggregate_caches() -> None:
 
     await invalidate("stats:")
     await invalidate("metrics:")
+    # The filtered law and vote lists (cached_endpoint in app/api).
+    await invalidate("initiatives:list:")
+    await invalidate("votes:list:")
     await _warm_aggregate_caches()
 
 
