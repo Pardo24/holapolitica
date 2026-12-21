@@ -49,8 +49,10 @@ export default async function JournalistsPage() {
   const sampleVoteId = latest?.items[0]?.id ?? 1;
   // The law-card example is the most recently voted law, so the demo
   // shows something current (and a final vote, not an amendment round).
+  // Not scoped to a legislature: a new term starts with no laws voted, and
+  // the latest one from the previous term is still the freshest example.
   const latestLaw = await api.initiatives
-    .list({ legislature_id: 1, creates_law: true, result: 'approved,rejected', sort: 'voted', page_size: 1 })
+    .list({ creates_law: true, result: 'approved,rejected', sort: 'voted', page_size: 1 })
     .catch(() => null);
   const sampleInitiativeId = latestLaw?.items[0]?.id ?? 6;
 

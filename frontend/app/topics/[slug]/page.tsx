@@ -124,18 +124,20 @@ export default async function TopicDetailPage({
   }
   const topicLabel = pickTopicName(topic, locale);
 
+  // The term in office scopes the topic's laws, agenda and latest votes.
+  const legislatureId = await api.legislatures.activeId();
   const [initiatives, upcomingAgenda, topicGlobals, groups, recentVotesPage, news] =
     await Promise.all([
-      api.topics.initiatives(slug, { legislature_id: 1 }),
-      api.agenda.itemsByTopic(slug).catch(() => [] as ScheduledAgendaItem[]),
+      api.topics.initiatives(slug, { legislature_id: legislatureId }),
+      api.agenda.itemsByTopic(slug, legislatureId).catch(() => [] as ScheduledAgendaItem[]),
       api.stats.topicsGlobal().catch(() => []),
-      api.groups.list(1).catch(() => [] as ParliamentaryGroupSummary[]),
+      api.groups.list(legislatureId).catch(() => [] as ParliamentaryGroupSummary[]),
       // Most recent vote(s) classified under this topic. We only need the
       // first record for the "Què passa ara" lede; over-fetching by 3 keeps
       // the API call cheap if we later want to surface a small "also
       // recently" list. Empty list on failure.
       api.votes
-        .list({ topic_slug: slug, legislature_id: 1, page: 1, page_size: 3 })
+        .list({ topic_slug: slug, legislature_id: legislatureId, page: 1, page_size: 3 })
         .catch(() => ({ total: 0, page: 1, page_size: 3, items: [] as Vote[] })),
       // Google News RSS pass-through. Backend returns [] on upstream
       // failure; the section disappears gracefully in that case.

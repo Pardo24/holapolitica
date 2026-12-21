@@ -39,7 +39,7 @@ export function LawRow({
   href,
   dateLong,
   dateShort,
-  legislatureTag = 'XV',
+  legislatureTag,
   title,
   meta,
   outcome,
@@ -50,7 +50,8 @@ export function LawRow({
   dateLong: string;
   /** Mobile right-stack date, e.g. ``26 abr`` (no year in the current year). */
   dateShort: string;
-  /** Legislature tag shown next to the mobile date. Defaults to ``XV``. */
+  /** Legislature tag (e.g. ``XVI``) shown next to the mobile date, when the
+   *  caller knows it. Omitted otherwise: the row must not guess a term. */
   legislatureTag?: string;
   /** Plain title text; rendered through {@link AnnotatedText} for jargon tooltips. */
   title: string;
@@ -135,7 +136,7 @@ export function LawRow({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {legislatureTag} · {dateShort}
+            {legislatureTag ? `${legislatureTag} · ${dateShort}` : dateShort}
           </span>
           {outcome}
         </span>

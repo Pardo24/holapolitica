@@ -1466,6 +1466,26 @@ const CANDIDACIES_ELECTION = process.env.CANDIDACIES_PREVIEW_ELECTION;
 const electionQuery = (sep: '?' | '&') =>
   CANDIDACIES_ELECTION ? `${sep}election=${encodeURIComponent(CANDIDACIES_ELECTION)}` : '';
 
+/** The Congreso de los Diputados row in `/chambers` (slug `es-congreso`).
+ *  `/legislatures` also lists other chambers' terms (e.g. the Parlament de
+ *  Catalunya), so "the active legislature" has to be scoped to this one. */
+export const CONGRESS_CHAMBER_ID = 1;
+
+/** Used when `/legislatures` fails or reports no active term: the XV
+ *  legislature, which the backfill stored as id 1 (ids are NOT
+ *  chronological, so never pick "the highest id"). */
+export const FALLBACK_LEGISLATURE_ID = 1;
+
+/** The Congress term in office: `status === 'active'`, newest `start_date`
+ *  first (two can briefly overlap around a constitution day). */
+export function pickActiveLegislature(rows: Legislature[]): Legislature | null {
+  return (
+    rows
+      .filter((l) => l.chamber_id === CONGRESS_CHAMBER_ID && l.status === 'active')
+      .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? null
+  );
+}
+
 export const api = {
   // Every page id the sitemap lists (backend /sitemap/ids, cached 6 h there).
   sitemap: {
@@ -1586,6 +1606,24 @@ export const api = {
         `/legislatures/${legislatureId}/composition`,
         { revalidate: AGG_REVALIDATE },
       ),
+    /**
+     * The Congress legislature in office, or null when the list fails or
+     * none is active. Same cached `/legislatures` call as `list`, so every
+     * page that asks in one render shares a single request.
+     */
+    active: () =>
+      request<Legislature[]>(`/legislatures?chamber_id=${CONGRESS_CHAMBER_ID}`, {
+        revalidate: AGG_REVALIDATE,
+      })
+        .then(pickActiveLegislature)
+        .catch(() => null),
+    /**
+     * Id of the Congress legislature in office: what "current" means for
+     * every list scoped to the present term (laws, the chamber map, the
+     * agenda). Falls back to {@link FALLBACK_LEGISLATURE_ID}. Never throws.
+     */
+    activeId: async (): Promise<number> =>
+      (await api.legislatures.active())?.id ?? FALLBACK_LEGISLATURE_ID,
   },
   persons: {
     list: (params: {
@@ -1858,7 +1896,7 @@ export const api = {
           throw err;
         },
       ),
-    sessions: (params: { legislature_id: number; upcoming_only?: boolean; status?: string } = { legislature_id: 1 }) => {
+    sessions: (params: { legislature_id: number; upcoming_only?: boolean; status?: string }) => {
       const qs = new URLSearchParams({
         legislature_id: String(params.legislature_id),
       });
@@ -1868,7 +1906,7 @@ export const api = {
         revalidate: AGG_REVALIDATE,
       });
     },
-    itemsByTopic: (topicSlug: string, legislatureId = 1) =>
+    itemsByTopic: (topicSlug: string, legislatureId: number) =>
       request<ScheduledAgendaItem[]>(
         `/agenda/items/by-topic/${encodeURIComponent(topicSlug)}?legislature_id=${legislatureId}`,
         { revalidate: AGG_REVALIDATE },

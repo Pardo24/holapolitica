@@ -50,7 +50,10 @@ export default async function NotificationsPage() {
       // votes, no point offering historical groups that can't propose
       // new content. Failure is best-effort: the group section just
       // disappears when the call errors.
-      api.groups.list(1).catch(() => [] as ParliamentaryGroupSummary[]),
+      api.legislatures
+        .activeId()
+        .then((id) => api.groups.list(id))
+        .catch(() => [] as ParliamentaryGroupSummary[]),
     ]);
   } catch {
     topics = [];

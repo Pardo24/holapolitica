@@ -73,9 +73,13 @@ export default async function ElTeuDiputatPage({
     ParliamentaryGroupSummary[],
   ] = await Promise.all([
     api.persons.constituencies().catch(() => [] as ConstituencyRow[]),
-    // Drives the chamber map at the top of the page. Graceful: an empty
-    // layout just renders nothing.
-    api.legislatures.hemicycle(1).catch(() => null),
+    // Drives the chamber map at the top of the page, for the term in
+    // office. Graceful: a missing layout (a new term before the backend
+    // has built one) just renders nothing.
+    api.legislatures
+      .activeId()
+      .then((id) => api.legislatures.hemicycle(id))
+      .catch(() => null),
     api.groups.list().catch(() => [] as ParliamentaryGroupSummary[]),
   ]);
   // The URL wins (a shared link shows what was shared); otherwise the

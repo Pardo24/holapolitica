@@ -398,9 +398,10 @@ function HighlightCard({
           <p style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 4 }}>
             {castCaption}
           </p>
-          {/* Temporality footnote — all our data is XV-legislature bound, so
-              every card is honest about that scope rather than implying an
-              all-time figure. Muted so it doesn't compete with the stat. */}
+          {/* Temporality footnote — the group stats cover the group's current
+              legislature, so every card is honest about that scope rather
+              than implying an all-time figure. Muted so it doesn't compete
+              with the stat. */}
           <p
             className="tabular"
             style={{

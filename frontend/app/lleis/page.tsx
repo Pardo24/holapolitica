@@ -103,9 +103,12 @@ export default async function LleisPage({
   const sort: Sort = SORTS.includes(sp.sort as Sort) ? (sp.sort as Sort) : 'recent';
   const bigTwo: BigTwo | null = BIG_TWO.includes(sp.big_two as BigTwo) ? (sp.big_two as BigTwo) : null;
 
+  // The term in office: from 23 Dec 2026 the XVI, which starts empty.
+  const legislatureId = await api.legislatures.activeId();
+
   const [data, groups, topics, audiences] = await Promise.all([
     api.initiatives.list({
-      legislature_id: 1,
+      legislature_id: legislatureId,
       creates_law: true,
       result: resultFilters.length ? resultFilters.join(',') : undefined,
       topic_slug: topicSlugs.length ? topicSlugs.join(',') : undefined,
@@ -118,13 +121,13 @@ export default async function LleisPage({
       page,
       page_size: PAGE_SIZE,
     }),
-    api.groups.list(1).catch(() => [] as ParliamentaryGroupSummary[]),
+    api.groups.list(legislatureId).catch(() => [] as ParliamentaryGroupSummary[]),
     api.topics.list().catch(() => [] as Topic[]),
     // Audience tags exist in Catalan and Spanish only; English readers get
     // the Spanish ones, which is what the extractor produced from the law.
     api.initiatives
       .audiences({
-        legislature_id: 1,
+        legislature_id: legislatureId,
         creates_law: true,
         lang: locale === 'ca' ? 'ca' : 'es',
         limit: 24,
