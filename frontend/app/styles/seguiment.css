@@ -1,0 +1,208 @@
+/* /seguiment: what Congress approved, and what happened to it next.
+   The record-sheet register of the rest of the site: ruled rows, mono
+   dates, ink only. A step done is solid, one still to come is dashed. */
+
+.track {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 48px;
+}
+
+.track-legs,
+.track-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.track-toolbar {
+  justify-content: space-between;
+  border-top: 2px solid var(--ink);
+  padding-top: 12px;
+}
+
+.track-how {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.track-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--paper);
+}
+
+.track-chip:hover {
+  border-color: var(--ink);
+}
+
+.track-chip[aria-current='page'],
+.track-chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.track-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+
+.track-count {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 14px 16px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--paper);
+}
+
+.track-count + .track-count {
+  border-left: 1px solid var(--rule-strong);
+}
+
+@media (max-width: 560px) {
+  .track-count + .track-count {
+    border-left: 0;
+    border-top: 1px solid var(--rule-strong);
+  }
+}
+
+.track-count[data-on='true'] {
+  background: var(--paper-2);
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
+.track-count__n {
+  grid-row: span 2;
+  font-family: var(--font-poster);
+  font-size: 44px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-count__label {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.track-count__detail {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.track-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.track-row__title {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.35;
+  text-decoration: none;
+  text-wrap: balance;
+}
+
+.track-row__title:hover {
+  text-decoration: underline;
+}
+
+.track-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.track-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.track-step[data-state='waiting'] {
+  border-style: dashed;
+  border-color: var(--rule-strong);
+  color: var(--ink-3);
+}
+
+.track-step[data-state='no'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.track-step__date {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.track-step[data-state='no'] .track-step__date {
+  color: var(--paper-3);
+}
+
+.track-step__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: inherit;
+  text-underline-offset: 2px;
+}
+
+.track-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px 0;
+  color: var(--ink-2);
+}
+
+.track-empty p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.track-note {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 13px;
+  color: var(--ink-3);
+}

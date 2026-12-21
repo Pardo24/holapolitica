@@ -522,12 +522,28 @@ export default async function InitiativeDetailPage({
 
       {/* 6. The rest, as labelled facts. The audiences only when there is no
           "Com t'afecta" above, which says the same thing better. */}
-      {(topics.length > 0 || initiative.boe_entry_in_force || (!hasEffects && audiences.length > 0)) && (
+      {(topics.length > 0 || initiative.boe_entry_in_force || initiative.boe_published_on || (!hasEffects && audiences.length > 0)) && (
         <section className="law-sec" aria-labelledby="law-more-title">
           <div className="law-sec__head">
             <h2 id="law-more-title">{t('sec_more_title')}</h2>
           </div>
           <dl className="law-facts">
+            {initiative.boe_published_on && (
+              <div>
+                <dt>{t('published_boe')}</dt>
+                <dd className="tabular">
+                  {initiative.boe_url ? (
+                    <a href={initiative.boe_url} target="_blank" rel="noopener noreferrer">
+                      {initiative.boe_title?.match(/^((?:Ley Orgánica|Ley|Real Decreto-ley)\s+\d+\/\d{4})/)?.[1] ?? 'BOE'}
+                    </a>
+                  ) : (
+                    'BOE'
+                  )}
+                  {' · '}
+                  {new Date(initiative.boe_published_on).toLocaleDateString(locale, { dateStyle: 'long' })}
+                </dd>
+              </div>
+            )}
             {initiative.boe_entry_in_force && (
               <div>
                 <dt>{t('entry_in_force')}</dt>

@@ -123,6 +123,43 @@ export interface Chamber {
   website: string | null;
 }
 
+/** One law or decree-law on the /seguiment tracker (GET /initiatives/tracker). */
+export interface TrackerCard {
+  id: number;
+  type: string;
+  official_id: string;
+  title_original: string;
+  plain_title_ca: string | null;
+  plain_title_es: string | null;
+  /** The decisive vote: when, and what it meant (approved / rejected / null = not voted). */
+  voted_at: string | null;
+  verdict: 'approved' | 'rejected' | 'tie' | null;
+  ayes: number | null;
+  noes: number | null;
+  abstentions: number | null;
+  approved_by_assent: boolean | null;
+  boe_id: string | null;
+  boe_url: string | null;
+  boe_title: string | null;
+  boe_published_on: string | null;
+  boe_entry_in_force: string | null;
+}
+
+export interface TrackerResponse {
+  legislature_id: number;
+  counts: {
+    laws_approved: number;
+    laws_published: number;
+    laws_awaiting_publication: number;
+    decrees: number;
+    decrees_convalidated: number;
+    decrees_repealed: number;
+    decrees_pending: number;
+  };
+  laws: TrackerCard[];
+  decrees: TrackerCard[];
+}
+
 export interface Legislature {
   id: number;
   chamber_id: number;
@@ -1316,6 +1353,10 @@ export interface Initiative {
    * BOE itself). NULL while the initiative remains a bill.
    */
   boe_entry_in_force?: string | null;
+  /** The norm's official title as the BOE published it ("Ley 8/2026, de ..."). */
+  boe_title?: string | null;
+  /** The day the BOE published it, YYYY-MM-DD. */
+  boe_published_on?: string | null;
   /**
    * Populated by the dedicated `/initiatives/{id}` detail endpoint;
    * legacy callers that hit the same endpoint may receive empty arrays
@@ -1679,6 +1720,11 @@ export const api = {
     },
   },
   initiatives: {
+    /** What Congress approved and what happened next (the /seguiment page). */
+    tracker: (legislatureId: number) =>
+      request<TrackerResponse>(`/initiatives/tracker?legislature_id=${legislatureId}`, {
+        revalidate: LIST_REVALIDATE,
+      }),
     get: (id: number) => request<Initiative>(`/initiatives/${id}`, { revalidate: LIST_REVALIDATE }),
     related: (id: number, limit = 6) =>
       request<Initiative[]>(`/initiatives/${id}/related?limit=${limit}`, {

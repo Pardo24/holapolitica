@@ -35,6 +35,7 @@ export {
   Car,
   ChartBar,
   Check,
+  ClipboardCheck,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
