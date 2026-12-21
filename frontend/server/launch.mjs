@@ -200,7 +200,7 @@ function isCacheableResponse(res) {
 const store = new Map();
 let storeBytes = 0;
 const inflight = new Map();
-const stats = { hit: 0, stale: 0, miss: 0, pass: 0, coalesced: 0, crawlerMiss: 0, shed: 0, blocked: 0, cookieless: 0 };
+const stats = { hit: 0, stale: 0, miss: 0, pass: 0, coalesced: 0, crawlerMiss: 0, shed: 0, blocked: 0, cookieless: 0, manyFilters: 0 };
 
 function remember(key, entry) {
   const old = store.get(key);
@@ -361,6 +361,23 @@ function keepsNoCookies(req) {
   return seen.n > COOKIELESS_LIMIT;
 }
 
+// And none of them filters like a person. People narrow the law list by one
+// or two things; the scraper above, a real browser that keeps cookies,
+// clicked six or seven filters at once (party + topic + audience + what it
+// changes + outcome + PSOE/PP + sort), combinations nobody had opened, each
+// a cold query on the database. Past MANY_FILTERS such a request waits its
+// turn like a crawler's. A person who does it only waits on a page nobody
+// has opened lately, and only while the box is busy.
+const LIST_FILTERS = ['sort', 'result', 'topic_slug', 'proposing_group_slug', 'audience', 'change', 'big_two', 'profile', 'q'];
+const MANY_FILTERS = Number(process.env.MANY_FILTERS ?? 4);
+
+function hasManyFilters(req) {
+  const i = req.url.indexOf('?');
+  if (i < 0) return false;
+  const params = new URLSearchParams(req.url.slice(i + 1));
+  return LIST_FILTERS.filter((k) => params.has(k)).length >= MANY_FILTERS;
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const [ip, seen] of cookieless) {
@@ -411,8 +428,12 @@ async function handle(req, res) {
   }
   if (!isCacheableRequest(req)) return passThrough(req, res);
 
-  const crawler = isCrawler(req) || keepsNoCookies(req);
-  if (crawler && !isCrawler(req)) stats.cookieless++;
+  const named = isCrawler(req);
+  const noCookies = keepsNoCookies(req);
+  const filtered = hasManyFilters(req);
+  const crawler = named || noCookies || filtered;
+  if (!named && noCookies) stats.cookieless++;
+  if (!named && filtered) stats.manyFilters++;
   const key = cacheKey(req);
   const entry = store.get(key);
   const age = entry ? Date.now() - entry.at : Infinity;
@@ -506,7 +527,7 @@ setInterval(() => {
   console.log(
     `page cache: ${stats.hit} hit, ${stats.stale} stale, ${stats.miss} miss (${stats.coalesced} coalesced), ` +
       `${stats.pass} pass; crawlers: ${stats.crawlerMiss} misses, ${stats.shed} told to come back, ${stats.blocked} blocked, ` +
-      `${stats.cookieless} requests from cookieless addresses (${cookieless.size} addresses); ` +
+      `${stats.cookieless} from cookieless addresses (${cookieless.size} tracked), ${stats.manyFilters} with ${MANY_FILTERS}+ filters; ` +
       `${store.size} pages, ${(storeBytes / 1048576).toFixed(1)} MB`,
   );
   for (const k of Object.keys(stats)) stats[k] = 0;
