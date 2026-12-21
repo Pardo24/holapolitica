@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { CalendarDays, Gamepad2, Map as MapIcon, Sparkles, UserRound, Users, Vote, type LucideIcon } from '@/components/icons';
-import { daysToElection } from '@/lib/electionParties';
+import { CalendarDays, Gamepad2, Map as MapIcon, Sparkles, UserRound, Users, type LucideIcon } from '@/components/icons';
 
 /**
  * The home's first screen: what you can do here, as six tiles.
@@ -23,7 +22,6 @@ export async function HomeQuickGrid({
   nextSession,
   locale,
   afectaId,
-  phone = false,
 }: {
   /** The reader's remembered province (cookie), if any. */
   province: string | null;
@@ -34,14 +32,8 @@ export async function HomeQuickGrid({
    *  it twice (phone and wide), and a shared id sent the wide tile to the
    *  hidden phone copy, so the click went nowhere. */
   afectaId: string;
-  /** The phone layout. Until polling day it drops the elections and
-   *  plenary tiles: the guide's banner above already leads into the
-   *  election, the Corts are dissolved, and the space lets the banner and
-   *  the tiles share the first screen. */
-  phone?: boolean;
 }) {
   const t = await getTranslations('home_grid');
-  const slim = phone && daysToElection() > 0;
 
   const tiles: { href: string; Icon: LucideIcon; hue: string; title: string; sub: string }[] = [
     {
@@ -58,23 +50,13 @@ export async function HomeQuickGrid({
       title: t('play_title'),
       sub: t('play_sub'),
     },
-    // Until the election the test is step one of the guide in the banner
-    // above, so its tile hands over to the candidacies and pacts.
-    daysToElection() > 0
-      ? {
-          href: '/eleccions',
-          Icon: Vote,
-          hue: 'var(--accent)',
-          title: t('elections_title'),
-          sub: t('elections_sub'),
-        }
-      : {
-          href: '/com-et-representen',
-          Icon: Sparkles,
-          hue: 'var(--hue-alinea)',
-          title: t('align_title'),
-          sub: t('align_sub'),
-        },
+    {
+      href: '/com-et-representen',
+      Icon: Sparkles,
+      hue: 'var(--hue-alinea)',
+      title: t('align_title'),
+      sub: t('align_sub'),
+    },
     {
       href: '/el-teu-diputat',
       Icon: Users,
@@ -100,7 +82,7 @@ export async function HomeQuickGrid({
           })
         : t('plens_sub'),
     },
-  ].filter((tile) => !slim || (tile.href !== '/eleccions' && tile.href !== '/avui'));
+  ];
 
   return (
     <nav className="home-grid" aria-label={t('aria')}>

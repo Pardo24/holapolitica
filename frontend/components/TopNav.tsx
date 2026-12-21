@@ -55,10 +55,11 @@ export async function TopNav() {
   // lead to halves of one answer just cost a tap and some confusion. The
   // party cards now live inside the deputies hub next to the chamber map.
   const primary: { href: Route; label: string }[] = [
-    // The 29 November 2026 election: candidacies and pacts, until the vote.
+    // What Congress approved, and what happened to it next (BOE, in force).
+    // The 29-N election pages live on as an archive, linked from the footer.
     {
-      href: '/eleccions' as Route,
-      label: t('eleccions'),
+      href: '/seguiment' as Route,
+      label: t('seguiment'),
     },
     {
       href: '/lleis' as Route,

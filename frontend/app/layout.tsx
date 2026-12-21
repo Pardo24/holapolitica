@@ -187,6 +187,7 @@ export default async function RootLayout({
                     <Link href={'/avui' as Route} style={{ color: 'var(--ink-2)', marginRight: 12 }}>
                       {tFooter('avui_link')}
                     </Link>
+                    {/* The 29-N election pages, kept as an archive. */}
                     <Link href={'/eleccions' as Route} style={{ color: 'var(--ink-2)', marginRight: 12 }}>
                       {tFooter('elections_link')}
                     </Link>

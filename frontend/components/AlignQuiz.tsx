@@ -64,12 +64,13 @@ export interface AlignQuizLabels {
   read_less: string;
   results_same: string;
   results_diff: string;
-  ballot_tag: string; // "29-N: {name}"
+  /** "29-N: {name}". Empty outside the (archived) 29-N vote guide: the
+   *  tag and the note below then don't render. */
+  ballot_tag: string;
   results_ballot_note: string;
   results_next_title: string;
   results_next_group: string; // uses {name}
   results_next_compare: string;
-  results_next_vote: string;
   tie_title: string;
   tie_caption: string; // uses {names}
   tie_cta: string; // uses {names}
@@ -488,7 +489,7 @@ export function AlignQuiz({
             )}
             {/* A group that runs on 29-N under another name: the ranking
                 keeps the name its votes were cast under and says so. */}
-            {results.some((r) => ballotName2026(r.slug)) && (
+            {labels.results_ballot_note && results.some((r) => ballotName2026(r.slug)) && (
               <p style={{ fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.5, margin: '14px 2px 0' }}>
                 {labels.results_ballot_note}
               </p>
@@ -506,9 +507,6 @@ export function AlignQuiz({
                 <>
                   <a href="/comparar" className="quiz-next__link">
                     {labels.results_next_compare} →
-                  </a>
-                  <a href="/eleccions/el-teu-vot" className="quiz-next__link">
-                    {labels.results_next_vote} →
                   </a>
                 </>
               )}
@@ -1151,7 +1149,7 @@ function PodiumSecond({
 
 function BallotTag({ slug, labels }: { slug: string; labels: AlignQuizLabels }) {
   const name = ballotName2026(slug);
-  if (!name) return null;
+  if (!name || !labels.ballot_tag) return null;
   return (
     <span style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)', marginTop: 2 }}>
       {labels.ballot_tag.replace('{name}', name)}

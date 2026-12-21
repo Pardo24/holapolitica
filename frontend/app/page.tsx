@@ -4,7 +4,6 @@ import '@/app/styles/home-and-2-359641.css';
 import '@/app/styles/home-and-10-543c29.css';
 import '@/app/styles/home-and-11-6a6aa9.css';
 import '@/app/styles/home-and-9-0ab327.css';
-import '@/app/styles/election-news.css';
 import Link from 'next/link';
 import type { Metadata, Route } from 'next';
 import { cookies } from 'next/headers';
@@ -22,7 +21,6 @@ import { HighlightsCarousel } from '@/components/HighlightsCarousel';
 import { NewsletterSignup } from '@/components/NewsletterSignup';
 import { PartyBand } from '@/components/PartyBand';
 import { HomeQuickGrid } from '@/components/HomeQuickGrid';
-import { daysToElection } from '@/lib/electionParties';
 import { ProfilePicker } from '@/components/ProfilePicker';
 import { DissolvedNote } from '@/components/DissolvedNote';
 import { IntroNote } from '@/components/IntroNote';
@@ -30,8 +28,6 @@ import { WelcomeWizard } from '@/components/WelcomeWizard';
 import { WhatsNew } from '@/components/WhatsNew';
 import { LawsThatMatter } from '@/components/LawsThatMatter';
 import { DailyTeaser } from '@/components/DailyTeaser';
-import { ElectionNewsTeaser } from '@/components/ElectionNews';
-import { ElectionsBanner } from '@/components/Elections';
 import { ChamberMap } from '@/components/ChamberMap';
 import { ResultPill } from '@/components/ResultPill';
 import { UpcomingAgenda } from '@/components/UpcomingAgenda';
@@ -104,6 +100,9 @@ export default async function HomePage() {
   // are. They used to wait for the whole first batch, three round trips to
   // the backend one after the other before the home could render.
   const groupsP = api.groups.list().catch(() => [] as ParliamentaryGroupSummary[]);
+  // The term in office (XVI from 23 Dec 2026): the agenda and the chamber
+  // map follow it. Never rejects; falls back to the XV id.
+  const legIdP = api.legislatures.activeId();
   // Over-fetch then dedupe: a law voted several times in one pleno
   // (e.g. an RDL convalidation voted twice) produces multiple vote
   // rows sharing an expediente, which read as the same law twice on
@@ -143,13 +142,17 @@ export default async function HomePage() {
       await Promise.all([
         api.stats.summary(),
         latestVotesP,
-        api.agenda
-          .sessions({ legislature_id: 1, upcoming_only: true })
-          .catch(() => [] as ScheduledSession[]),
+        legIdP.then((legislature_id) =>
+          api.agenda
+            .sessions({ legislature_id, upcoming_only: true })
+            .catch(() => [] as ScheduledSession[]),
+        ),
         groupsP,
         // Powers locale-aware topic names inside HighlightsCarousel.
         api.topics.list().catch(() => [] as Topic[]),
-        api.legislatures.hemicycle(1).catch(() => null),
+        // A new term has no seat layout until the backend builds one: the
+        // card then simply doesn't render.
+        legIdP.then((id) => api.legislatures.hemicycle(id).catch(() => null)),
         highlightsP,
         sessionVotesP,
       ]);
@@ -194,13 +197,12 @@ export default async function HomePage() {
     </div>
   );
 
-  const quickGrid = (afectaId: string, phone = false) => (
+  const quickGrid = (afectaId: string) => (
     <HomeQuickGrid
       province={province}
       nextSession={upcomingSessions[0]?.date?.slice(0, 10) ?? null}
       locale={locale}
       afectaId={afectaId}
-      phone={phone}
     />
   );
 
@@ -214,16 +216,9 @@ export default async function HomePage() {
       title={t('parties_title')}
       caption={t('parties_caption')}
       seatsLabel={(n) => t('parties_seats', { n })}
-      ballotLabel={(name) => t('parties_ballot', { name })}
       seeAllLabel={t('parties_see_all')}
     />
   );
-  // The run-up to the 29 November election: the latest press on pacts and
-  // candidacies, three headlines and a way to the rest (/pactes).
-  const electionNews = <ElectionNewsTeaser locale={locale} />;
-  // The way into the election section (candidacies, pacts), first thing on
-  // the page in both layouts until the vote.
-  const electionsBanner = <ElectionsBanner />;
   // The carousel only looks up the names of the topics it shows.
   const highlightTopics = topicNamesFor(allTopics, highlights.map((h) => h.topic_slug));
 
@@ -259,11 +254,9 @@ export default async function HomePage() {
         noPlenaryTitle={tUpcoming('none_convened_title')}
         noPlenaryBody={tUpcoming('none_convened_body', { n: withdrawnSessions })}
         plannedLabel={tUpcoming('planned_label')}
-        quickGrid={quickGrid('et-afecta-m', true)}
+        quickGrid={quickGrid('et-afecta-m')}
         profilePicker={profilePicker('et-afecta-m')}
         lawsThatMatter={lawsThatMatter}
-        electionNews={electionNews}
-        electionsBanner={electionsBanner}
         partyBand={partyBand}
         labels={{
           brand: t('mobile_brand'),
@@ -318,7 +311,6 @@ export default async function HomePage() {
         className="home-hero"
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {electionsBanner}
           <div className="eyebrow" style={{ marginBottom: 18, color: 'var(--accent)' }}>
             {t('eyebrow')}
           </div>
@@ -372,6 +364,11 @@ export default async function HomePage() {
                 there, and from "see all" under the latest votes below. */}
             <Link href={'/lleis' as Route} className="btn-ink">
               {t('cta_explore')}
+            </Link>
+            {/* The other half of the check: what happened to what was
+                approved (published in the BOE, in force). */}
+            <Link href={'/seguiment' as Route} className="btn-outline">
+              {t('cta_tracker')}
             </Link>
             <Link href={'/recorregut' as Route} style={heroTextLink}>
               {t('lifecycle_link')}
@@ -598,11 +595,8 @@ export default async function HomePage() {
           the home page pointed at them. It also carries the page's
           strongest colour, and it is colour we don't have to invent:
           the parties' own brand hues. */}
-      {/* A band of its own, so it reads as a section and the election news
-          after it as another (they ran together). */}
+      {/* A band of its own, so it reads as a section. */}
       <div className="home-affects">{profilePicker('et-afecta')}</div>
-
-      {electionNews}
 
       {partyBand}
 
@@ -794,8 +788,6 @@ function MobileDashboard({
   partyBand,
   quickGrid,
   profilePicker,
-  electionNews,
-  electionsBanner,
   lawsThatMatter,
   labels,
 }: {
@@ -810,10 +802,6 @@ function MobileDashboard({
   quickGrid: React.ReactNode;
   /** Pre-rendered "what affects you" picker, shared with the desktop. */
   profilePicker: React.ReactNode;
-  /** Pre-rendered election-news teaser, shared with the desktop. */
-  electionNews: React.ReactNode;
-  /** Pre-rendered link into the election section, shared with the desktop. */
-  electionsBanner: React.ReactNode;
   /** Pre-rendered "laws that matter" block, shared with the desktop. */
   lawsThatMatter: React.ReactNode;
   sessApproved: number;
@@ -862,18 +850,15 @@ function MobileDashboard({
           the news. */}
       {/* The first screen, exactly: the six tiles and the latest plenary
           fill the space between the bars, and nothing else peeks in. */}
-      {electionsBanner}
       <div className="home-first">
       <div className="home-first__grid">{quickGrid}</div>
 
       {/* The latest plenary, compact: it shares the first screen with the
           tiles, so it is one dark strip (when, how it went, how fresh)
           that opens the day's votes. */}
-      {/* Neither the dissolution note nor the latest plenary until polling
-          day: the plenary is weeks old, and the guide's banner and "what
-          affects you" need the room. */}
-      {daysToElection() <= 0 && <DissolvedNote compact dismissible />}
-      {daysToElection() <= 0 && latestVotes[0]?.voted_at && (
+      {/* DissolvedNote dates itself out once the new Cortes sit. */}
+      <DissolvedNote compact dismissible />
+      {latestVotes[0]?.voted_at && (
         <Link href={`/avui/${latestVotes[0].voted_at.slice(0, 10)}` as Route} className="home-ple">
           <span className="home-ple__top">
             <span className="home-ple__eyebrow">{labels.sessionBannerEyebrow}</span>
@@ -912,8 +897,6 @@ function MobileDashboard({
 
       {/* "I a tu, què t'afecta?": pick your situation. */}
       <div className="home-affects">{profilePicker}</div>
-
-      {electionNews}
 
       {/* Where to start when you don't know what to look for: everyday
           subjects, and what a law changes. */}

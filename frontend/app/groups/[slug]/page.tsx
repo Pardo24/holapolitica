@@ -34,19 +34,13 @@ import {
   type Vote,
 } from '@/lib/api';
 import { pickPlainTitle } from '@/lib/glossary';
-import { ballotName2026, displayGroupFullName, groupAbbreviation, groupInfo, parseProposer } from '@/lib/groups';
-import { PARTY_OF_GROUP, PROGRAMS_2026 } from '@/lib/programs2026';
+import { displayGroupFullName, groupAbbreviation, groupInfo, parseProposer } from '@/lib/groups';
 import { pickTopicName } from '@/lib/topics';
 
 interface Params {
   slug: string;
 }
 
-
-/** Groups whose parties run in the 29 November 2026 election under another name. */
-const BALLOT_NOTE: Record<string, 'ballot_sumar'> = {
-  'gp-plurinacional-sumar': 'ballot_sumar',
-};
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
@@ -81,10 +75,15 @@ export default async function GroupDetailPage({
   let allTopics: Topic[] = [];
   let proposedVotes: Vote[] = [];
   let proposesByTopic: ProposesByTopicStat[] = [];
+  // `/groups/{slug}` resolves the slug's latest instance (groups are stored
+  // once per legislature). Its legislature scopes the per-term lists below:
+  // the term in office for a group that sits in it, its last term for one
+  // that doesn't any more.
+  const groupP = api.groups.get(slug);
   try {
     [group, members, topicStats, composition, allTopics, proposedVotes, proposesByTopic] =
       await Promise.all([
-        api.groups.get(slug),
+        groupP,
         api.groups.members(slug),
         api.groups.topicStats(slug),
         // Composition is non-essential — if it fails (e.g. older backend
@@ -98,8 +97,10 @@ export default async function GroupDetailPage({
         // with the same LawRow-backed CompactVoteRow as the votes list, so a
         // "law" reads identically here as everywhere else. Resilient: an
         // empty list just hides the section's rows behind the empty-state.
-        api.votes
-          .list({ proposing_group_slug: slug, legislature_id: 1, page_size: 24 })
+        groupP
+          .then((g) =>
+            api.votes.list({ proposing_group_slug: slug, legislature_id: g.legislature_id, page_size: 24 }),
+          )
           .then((r) => r.items)
           .catch(() => [] as Vote[]),
         api.groups.proposesByTopic(slug).catch(() => [] as ProposesByTopicStat[]),
@@ -117,7 +118,7 @@ export default async function GroupDetailPage({
       .list({ proposing_group_slug: slug, sort: 'voted', page_size: 8 })
       .then((r) => r.items)
       .catch(() => [] as InitiativeListItem[]),
-    api.groups.list(1).catch(() => [] as ParliamentaryGroupSummary[]),
+    api.groups.list(group.legislature_id).catch(() => [] as ParliamentaryGroupSummary[]),
   ]);
 
   // One row per initiative: a bill/motion generates many distinct votes
@@ -168,7 +169,7 @@ export default async function GroupDetailPage({
           .list({
             proposing_group_slug: slug,
             topic_slug: topPropose.topic_slug,
-            legislature_id: 1,
+            legislature_id: group.legislature_id,
             page_size: 3,
           })
           .then((r) => r.items)
@@ -212,7 +213,7 @@ export default async function GroupDetailPage({
   // failure the section simply doesn't render.
   const balance = await (async () => {
     try {
-      const base = { proposing_group_slug: slug, legislature_id: 1, page_size: 1 } as const;
+      const base = { proposing_group_slug: slug, legislature_id: group.legislature_id, page_size: 1 } as const;
       const [totalRes, approvedRes, rejectedRes] = await Promise.all([
         api.initiatives.list({ ...base }),
         api.initiatives.list({ ...base, result: 'approved' }),
@@ -317,34 +318,6 @@ export default async function GroupDetailPage({
       {assetsGlance && assetsGlance.read > 0 && (
         <GroupAssetsGlance data={assetsGlance} href={tabHref('bens')} locale={locale} />
       )}
-
-      {/* The 29 November 2026 election: the parties of this group run under
-          another name. The page keeps the group's name, which is what its
-          votes were cast under. */}
-      {ballotName2026(group.slug) && BALLOT_NOTE[group.slug] && (
-        <aside className="grp-ballot" style={{ ['--party' as string]: group.color_hex ?? 'var(--ink-3)' }}>
-          <p className="grp-ballot__eyebrow">{t('ballot_eyebrow')}</p>
-          <p className="grp-ballot__text">{t(BALLOT_NOTE[group.slug]!)}</p>
-          <p className="grp-ballot__text grp-ballot__text--quiet">{t('ballot_votes_note')}</p>
-          <Link href={'/pactes' as Route} className="grp-ballot__link">
-            {t('ballot_link')} <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </aside>
-      )}
-
-      {/* The party's own 29-N manifesto, linked once it is out
-          (lib/programs2026.ts); nothing until then. */}
-      {(() => {
-        const program = PROGRAMS_2026[PARTY_OF_GROUP[group.slug] ?? ''];
-        return program ? (
-          <aside className="grp-ballot" style={{ ['--party' as string]: group.color_hex ?? 'var(--ink-3)' }}>
-            <p className="grp-ballot__eyebrow">{t('program_eyebrow')}</p>
-            <a href={program.url} target="_blank" rel="noopener noreferrer" className="grp-ballot__link">
-              {t('program_link')} <ArrowRight size={14} aria-hidden="true" />
-            </a>
-          </aside>
-        ) : null;
-      })()}
 
       {balance && tab === 'resum' && (
         <section style={{ paddingTop: 28 }}>

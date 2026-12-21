@@ -1,14 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
 import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 
 import { stripLocale } from '@/lib/localePath';
 import { useTranslations } from 'next-intl';
-import { BarChart3, Home, Scale, Users, Vote } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Home, Scale, Users } from 'lucide-react';
 
 /**
  * Persistent bottom tab bar — the spine of the mobile navigation.
@@ -20,8 +18,9 @@ import { BarChart3, Home, Scale, Users, Vote } from 'lucide-react';
  * from every screen, the pattern every native app uses and the one a
  * store reviewer expects instead of a "website in a frame".
  *
- * Four tabs, matching the mission and the desktop top nav:
+ * Five tabs, matching the mission and the desktop top nav:
  *   Inici (the chamber today) · Lleis (the record) ·
+ *   Seguiment (what happened to what was approved) ·
  *   Diputats (who represents you, and the parties) · Dades (the analysis).
  *
  * Games and tools are deliberately NOT here — they live in context, not
@@ -33,7 +32,7 @@ import { BarChart3, Home, Scale, Users, Vote } from 'lucide-react';
  * indicator inside Capacitor's WebView.
  */
 
-type TabKey = 'inici' | 'lleis' | 'eleccions' | 'partits' | 'dades';
+type TabKey = 'inici' | 'lleis' | 'seguiment' | 'partits' | 'dades';
 
 interface Tab {
   key: TabKey;
@@ -46,9 +45,15 @@ interface Tab {
 const TABS: Tab[] = [
   { key: 'inici', href: '/' as Route, labelKey: 'tab_inici', hue: 'var(--ink)', Icon: Home },
   { key: 'lleis', href: '/lleis' as Route, labelKey: 'tab_lleis', hue: 'var(--hue-lleis)', Icon: Scale },
-  // The 29 November 2026 election (candidacies, pacts), in the middle of the
-  // bar until the vote: the thing most people come for in these weeks.
-  { key: 'eleccions', href: '/eleccions' as Route, labelKey: 'tab_eleccions', hue: 'var(--accent)', Icon: Vote },
+  // The checking tool: what Congress approved and what then happened to it
+  // (published in the BOE, in force). Holds the accent slot in the middle.
+  {
+    key: 'seguiment',
+    href: '/seguiment' as Route,
+    labelKey: 'tab_seguiment',
+    hue: 'var(--accent)',
+    Icon: ClipboardCheck,
+  },
   {
     key: 'partits',
     href: '/el-teu-diputat' as Route,
@@ -66,9 +71,12 @@ const TABS: Tab[] = [
  * here" a tab bar is supposed to give — matching only the exact href
  * would leave every drill-down page showing no active tab.
  */
-function activeTab(pathname: string, inGuide = false): TabKey | null {
+function activeTab(pathname: string): TabKey | null {
   const p = pathname;
   const inSection = (base: string) => p === base || p.startsWith(`${base}/`);
+
+  // Seguiment — the tracker of approved laws and their fate.
+  if (inSection('/seguiment')) return 'seguiment';
 
   // Lleis — the laws/votes record and everything filed under it.
   if (
@@ -88,16 +96,11 @@ function activeTab(pathname: string, inGuide = false): TabKey | null {
   )
     return 'partits';
 
-  // 29-N — the election section: candidacies, the press on pacts and the
-  // vote guide, whose steps 1 and 2 live outside /eleccions (the quiz,
-  // also a game when opened from /jocs, and the party comparison).
-  if (inSection('/eleccions') || inSection('/pactes') || inSection('/comparar')) return 'eleccions';
-  if (inGuide && inSection('/com-et-representen')) return 'eleccions';
-
   // Dades — aggregate analysis and cross-legislature comparison.
   if (inSection('/stats') || inSection('/legislatures')) return 'dades';
 
-  // Inici — the home, the chamber's day, the daily question and games.
+  // Inici — the home, the chamber's day, the daily question and games,
+  // plus the 29-N election archive (/eleccions, /pactes, /comparar).
   // Everything not claimed above belongs to the "today / start" tab,
   // so the bar always shows exactly one active destination.
   return 'inici';
@@ -106,13 +109,7 @@ function activeTab(pathname: string, inGuide = false): TabKey | null {
 export function BottomTabBar() {
   const pathname = stripLocale(usePathname() ?? '/');
   const t = useTranslations('nav');
-  // ?guia=1 is only known in the browser; reading it here rather than
-  // through useSearchParams keeps the layout statically renderable.
-  const [inGuide, setInGuide] = useState(false);
-  useEffect(() => {
-    setInGuide(new URLSearchParams(window.location.search).get('guia') === '1');
-  }, [pathname]);
-  const active = activeTab(pathname, inGuide);
+  const active = activeTab(pathname);
 
   return (
     <nav className="bottom-tabs" aria-label={t('primary_aria')}>

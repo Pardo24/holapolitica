@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, FileSearch, Gamepad2, LayoutList, Sparkles, UserRound, X, type LucideIcon } from 'lucide-react';
+import { Archive, ClipboardCheck, Landmark, Sparkles, X, type LucideIcon } from 'lucide-react';
 
 /**
  * "What's new", once per batch of improvements, for people who have been
@@ -17,16 +17,16 @@ import { BarChart3, FileSearch, Gamepad2, LayoutList, Sparkles, UserRound, X, ty
  *
  * Storage can throw (private mode): then it simply stays closed.
  */
-const RELEASE = '2026-10-08';
+const RELEASE = '2026-12-23';
 const STORAGE_KEY = `holapolitica.news.${RELEASE}`;
 const RETURNING_KEYS = ['holapolitica.welcome.v1', 'holapolitica.onboarded.v1'];
 
+// After the 29-N election: the site turns from election guide to checking
+// tool (what Congress approves, and what then happens to it).
 const ITEMS: { key: string; Icon: LucideIcon; href: string }[] = [
-  { key: 'affects', Icon: UserRound, href: '/et-afecta' },
-  { key: 'cards', Icon: LayoutList, href: '/lleis' },
-  { key: 'text', Icon: FileSearch, href: '/lleis' },
-  { key: 'games', Icon: Gamepad2, href: '/jocs' },
-  { key: 'data', Icon: BarChart3, href: '/stats' },
+  { key: 'legislature', Icon: Landmark, href: '/lleis' },
+  { key: 'tracker', Icon: ClipboardCheck, href: '/seguiment' },
+  { key: 'archive', Icon: Archive, href: '/eleccions' },
 ];
 
 export function WhatsNew() {
@@ -99,8 +99,8 @@ export function WhatsNew() {
                   <Icon size={18} strokeWidth={2} />
                 </span>
                 <span>
-                  <strong>{t(`${key}_title` as 'affects_title')}</strong>
-                  <span>{t(`${key}_body` as 'affects_body')}</span>
+                  <strong>{t(`${key}_title` as 'legislature_title')}</strong>
+                  <span>{t(`${key}_body` as 'legislature_body')}</span>
                 </span>
               </Link>
             </li>

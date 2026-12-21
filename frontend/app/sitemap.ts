@@ -27,15 +27,18 @@ type Freq = MetadataRoute.Sitemap[number]['changeFrequency'];
 
 const STATIC_ROUTES: { path: string; priority: number; changeFreq: Freq }[] = [
   { path: '/', priority: 1.0, changeFreq: 'daily' },
-  { path: '/eleccions', priority: 0.95, changeFreq: 'daily' },
-  { path: '/eleccions/resultats', priority: 0.95, changeFreq: 'hourly' },
-  { path: '/eleccions/el-teu-vot', priority: 0.95, changeFreq: 'weekly' },
-  { path: '/eleccions/programes', priority: 0.9, changeFreq: 'daily' },
-  { path: '/eleccions/com-compta', priority: 0.85, changeFreq: 'weekly' },
-  { path: '/eleccions/calendari', priority: 0.9, changeFreq: 'daily' },
-  { path: '/comparar', priority: 0.9, changeFreq: 'weekly' },
-  { path: '/pactes', priority: 0.8, changeFreq: 'hourly' },
+  // What Congress approved, and what happened to it next.
+  { path: '/seguiment', priority: 0.95, changeFreq: 'daily' },
   { path: '/lleis', priority: 0.9, changeFreq: 'daily' },
+  // The 29 November 2026 election, kept as an archive: it no longer changes.
+  { path: '/eleccions', priority: 0.5, changeFreq: 'monthly' },
+  { path: '/eleccions/resultats', priority: 0.5, changeFreq: 'monthly' },
+  { path: '/eleccions/el-teu-vot', priority: 0.3, changeFreq: 'yearly' },
+  { path: '/eleccions/programes', priority: 0.4, changeFreq: 'monthly' },
+  { path: '/eleccions/com-compta', priority: 0.3, changeFreq: 'yearly' },
+  { path: '/eleccions/calendari', priority: 0.3, changeFreq: 'yearly' },
+  { path: '/comparar', priority: 0.6, changeFreq: 'monthly' },
+  { path: '/pactes', priority: 0.4, changeFreq: 'monthly' },
   { path: '/votes', priority: 0.9, changeFreq: 'daily' },
   { path: '/avui', priority: 0.9, changeFreq: 'daily' },
   { path: '/el-teu-diputat', priority: 0.9, changeFreq: 'weekly' },
