@@ -27,6 +27,7 @@ from app.models import (
     InitiativeStatus,
     InitiativeTopic,
     InitiativeType,
+    Legislature,
     ParliamentaryGroup,
     Topic,
     Vote,
@@ -815,7 +816,8 @@ async def _load_latest_vote(
                 Vote.description,
                 Vote.subgroup_title,
                 Vote.subgroup_text,
-            ).where(Vote.initiative_id.in_(initiative_ids))
+            )
+            .where(Vote.initiative_id.in_(initiative_ids))
             # Every vote of a sitting carries the same noon timestamp, so the
             # order within the day is the session's own: sequence, then id.
             # Ordering by the date alone picked an arbitrary vote of the day,
@@ -957,6 +959,112 @@ async def _load_group_stances(
     for items in out.values():
         items.sort(key=lambda g: (-int(g["deputies"]), str(g["slug"])))
     return dict(out)
+
+
+# What Congress approves, and what happens to it after (the /seguiment page).
+_LAW_TYPES = (InitiativeType.PROYECTO_LEY, InitiativeType.PROPOSICION_LEY)
+
+
+@router.get("/tracker", response_model=dict)
+async def tracker(
+    legislature_id: int | None = Query(
+        None, description="Legislature; omitted, the active one (the newest if several)."
+    ),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    """Every law Congress approved and every decree-law it voted on, with
+    what happened next.
+
+    Laws (government bills and law proposals): approved by the
+    verdict of their votes, then whether the BOE published them (title,
+    number and day) and when they enter into force. Decree-laws: they are in
+    force from their publication; Congress then convalidates them (they
+    stay), repeals them (they lapse) or has not voted yet. Facts only, from
+    the votes and the BOE: no judgement on any of them.
+    """
+    if legislature_id is None:
+        legislature_id = (
+            await session.execute(
+                select(Legislature.id)
+                .where(Legislature.status == "active")
+                .order_by(Legislature.start_date.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none() or 1
+    leg_id = legislature_id
+
+    async def factory() -> dict[str, object]:
+        rows = list(
+            (
+                await session.execute(
+                    select(Initiative).where(
+                        Initiative.legislature_id == leg_id,
+                        Initiative.type.in_((*_LAW_TYPES, InitiativeType.REAL_DECRETO_LEY)),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        latest = await _load_latest_vote(session, [i.id for i in rows])
+
+        def card(i: Initiative, vote: dict[str, Any]) -> dict[str, object]:
+            return {
+                "id": i.id,
+                "type": str(i.type),
+                "official_id": i.official_id,
+                "title_original": i.title_original,
+                "plain_title_ca": i.plain_title_ca,
+                "plain_title_es": i.plain_title_es,
+                "voted_at": vote.get("voted_at"),
+                "verdict": vote.get("verdict"),
+                "ayes": vote.get("ayes"),
+                "noes": vote.get("noes"),
+                "abstentions": vote.get("abstentions"),
+                "approved_by_assent": vote.get("approved_by_assent"),
+                "boe_id": i.boe_id or None,
+                "boe_url": i.boe_url,
+                "boe_title": i.boe_title,
+                "boe_published_on": i.boe_published_on.isoformat() if i.boe_published_on else None,
+                "boe_entry_in_force": i.boe_entry_in_force.isoformat()
+                if i.boe_entry_in_force
+                else None,
+            }
+
+        laws: list[dict[str, object]] = []
+        decrees: list[dict[str, object]] = []
+        for i in rows:
+            vote = latest.get(i.id) or {}
+            if i.type == InitiativeType.REAL_DECRETO_LEY:
+                # Only those Congress has had before it: a vote, or a BOE entry.
+                if vote or i.boe_id:
+                    decrees.append(card(i, vote))
+            elif vote.get("verdict") == "approved" or i.status == InitiativeStatus.APPROVED:
+                laws.append(card(i, vote))
+
+        def newest_first(c: dict[str, object]) -> tuple[str, str]:
+            return (str(c["voted_at"] or ""), str(c["boe_published_on"] or ""))
+
+        laws.sort(key=newest_first, reverse=True)
+        decrees.sort(key=newest_first, reverse=True)
+        published = [c for c in laws if c["boe_id"]]
+        return {
+            "legislature_id": leg_id,
+            "counts": {
+                "laws_approved": len(laws),
+                "laws_published": len(published),
+                "laws_awaiting_publication": len(laws) - len(published),
+                "decrees": len(decrees),
+                "decrees_convalidated": sum(1 for c in decrees if c["verdict"] == "approved"),
+                "decrees_repealed": sum(1 for c in decrees if c["verdict"] == "rejected"),
+                "decrees_pending": sum(1 for c in decrees if c["verdict"] is None),
+            },
+            "laws": laws,
+            "decrees": decrees,
+        }
+
+    # Under the lists' prefix, so the ingest jobs clear it with them.
+    return await cached(f"initiatives:list:tracker:v1:{leg_id}", 1800, factory)
 
 
 @router.get("/profiles", response_model=list[dict[str, object]])

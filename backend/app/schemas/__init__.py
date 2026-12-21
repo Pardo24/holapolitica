@@ -258,6 +258,8 @@ class InitiativeRead(BaseModel):
     boe_id: str | None = None
     boe_url: str | None = None
     boe_entry_in_force: date | None = None
+    boe_title: str | None = None
+    boe_published_on: date | None = None
 
 
 class StageGroup(BaseModel):

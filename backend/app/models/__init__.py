@@ -441,6 +441,10 @@ class Initiative(Base, TimestampMixin):
     # (the BOE has already parsed the "Disposición final"). NULL until
     # the worker matches the initiative against its published norm.
     boe_entry_in_force: Mapped[date | None] = mapped_column(Date)
+    # The norm's official title as published ("Ley 8/2026, de 3 de junio,
+    # de ...", carrying its number) and the day the BOE published it (0047).
+    boe_title: Mapped[str | None] = mapped_column(Text)
+    boe_published_on: Mapped[date | None] = mapped_column(Date)
     # Plain-language explanations produced by an LLM, per locale. May be
     # NULL when the generator returned [INSUFICIENT] or when generation
     # hasn't run yet. See ``app.services.plain_summary``.

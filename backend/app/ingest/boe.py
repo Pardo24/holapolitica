@@ -246,8 +246,8 @@ async def search_boe_for_initiative(
     """Best-effort lookup for one initiative. Never raises."""
     if initiative.type not in PUBLISHABLE_TYPES:
         return None
-    if initiative.status not in PUBLISHABLE_STATUSES:
-        return None
+    # Whether it was approved is the caller's call: the imported status
+    # is unreliable (enrich_initiatives_with_boe reads the votes instead).
     raw_title = initiative.title_ca or initiative.title_original
     if not raw_title:
         return None
@@ -609,17 +609,11 @@ async def enrich_initiatives_with_boe(session: AsyncSession) -> dict[str, int]:
 
     Returns a counter ``{matched, skipped, attempted}`` for telemetry.
     """
-    rows = list(
+    unmatched = list(
         (
             await session.execute(
                 select(Initiative).where(
                     Initiative.type.in_(PUBLISHABLE_TYPES),
-                    # Every RDL is published before Congress sees it,
-                    # whatever its status there.
-                    or_(
-                        Initiative.status.in_(PUBLISHABLE_STATUSES),
-                        Initiative.type == InitiativeType.REAL_DECRETO_LEY,
-                    ),
                     or_(Initiative.boe_id.is_(None), Initiative.boe_id == ""),
                 )
             )
@@ -627,6 +621,20 @@ async def enrich_initiatives_with_boe(session: AsyncSession) -> dict[str, int]:
         .scalars()
         .all()
     )
+    # Approved by the verdict of its votes, not by the imported status: that
+    # one said "expired" for 14 laws Congress had passed and "submitted" for
+    # every decree, so 36 of 48 approved bills were never looked up (Dec 2026).
+    # Every RDL is published before Congress sees it, whatever its fate there.
+    from app.api.initiatives import _load_latest_vote
+
+    verdicts = await _load_latest_vote(session, [i.id for i in unmatched])
+    rows = [
+        i
+        for i in unmatched
+        if i.type == InitiativeType.REAL_DECRETO_LEY
+        or i.status in PUBLISHABLE_STATUSES
+        or (verdicts.get(i.id) or {}).get("verdict") == "approved"
+    ]
 
     matched = 0
     skipped = 0
@@ -647,15 +655,49 @@ async def enrich_initiatives_with_boe(session: AsyncSession) -> dict[str, int]:
             _apply_match(initiative, hit)
             matched += 1
 
+        # Matched before 0047 kept only the id: read each one's title and
+        # publication day from its own BOE document, once.
+        detailed = 0
+        incomplete = (
+            (
+                await session.execute(
+                    select(Initiative).where(
+                        Initiative.boe_id.is_not(None),
+                        Initiative.boe_id != "",
+                        Initiative.boe_published_on.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for initiative in incomplete:
+            assert initiative.boe_id is not None
+            try:
+                doc = await boe.document(boe_xml_url(initiative.boe_id))
+            except Exception as e:
+                log.warning("boe.detail.failed", initiative_id=initiative.id, error=str(e))
+                continue
+            if doc is None:
+                continue
+            initiative.boe_title = doc.title or initiative.boe_title
+            initiative.boe_published_on = doc.publication_date
+            initiative.boe_entry_in_force = initiative.boe_entry_in_force or doc.entry_in_force
+            detailed += 1
+
     await session.commit()
-    log.info("boe.enriched", matched=matched, skipped=skipped, attempted=len(rows))
-    return {"matched": matched, "skipped": skipped, "attempted": len(rows)}
+    log.info(
+        "boe.enriched", matched=matched, skipped=skipped, attempted=len(rows), detailed=detailed
+    )
+    return {"matched": matched, "skipped": skipped, "attempted": len(rows), "detailed": detailed}
 
 
 def _apply_match(initiative: Initiative, hit: BoeMatch) -> None:
     initiative.boe_id = hit.boe_id
     initiative.boe_url = hit.url
     initiative.boe_entry_in_force = hit.entry_in_force
+    initiative.boe_title = hit.title
+    initiative.boe_published_on = hit.publication_date
     log.info(
         "boe.matched",
         initiative_id=initiative.id,
