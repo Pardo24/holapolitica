@@ -84,8 +84,13 @@ class InitiativeImporter:
         return InitiativeImportResult(stats=stats, new_official_ids=tuple(new_ids))
 
     async def _load_existing(self) -> dict[str, Initiative]:
+        # This legislature only: expediente numbers restart with each one,
+        # so the XVI's 121/000001 is not the XV's.
         result = await self.session.execute(
-            select(Initiative).where(Initiative.chamber_id == self.chamber.id)
+            select(Initiative).where(
+                Initiative.chamber_id == self.chamber.id,
+                Initiative.legislature_id == self.legislature.id,
+            )
         )
         return {i.official_id: i for i in result.scalars()}
 

@@ -435,5 +435,6 @@ def _bump_unmatched(stats: PhotoBackfillStats) -> PhotoBackfillStats:
 
 def legislature_number_to_roman(n: str) -> str:
     """Convert integer-form legislature ('15') to the Roman ('XV') the URLs accept."""
-    table = {"15": "XV", "14": "XIV", "13": "XIII", "12": "XII", "11": "XI", "10": "X"}
-    return table.get(n, "XV")
+    from app.ingest.congreso.legislature_transition import int_to_roman
+
+    return int_to_roman(int(n)) if n.strip().isdigit() else "XV"

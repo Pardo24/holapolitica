@@ -503,5 +503,6 @@ async def import_pnl_xv() -> InitiativeImportStats:
         chamber = await _get_congreso_chamber(session)
         legislature = await _get_active_legislature(session, chamber)
         importer = InitiativeImporter(session, chamber, legislature)
-        result = await import_pnl(importer, legislature_roman="XV")
+        # The active legislature, whichever it is (XV until 23 Dec 2026).
+        result = await import_pnl(importer, legislature_roman=legislature.number)
         return result.stats

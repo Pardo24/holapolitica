@@ -23,7 +23,6 @@ from __future__ import annotations
 import asyncio
 import io
 import re
-from datetime import date
 from urllib.parse import quote
 
 import httpx
@@ -33,7 +32,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.ingest.congreso.object_extractor import _collapse_whitespace, _strip_bocg_chrome
-from app.models import Initiative, InitiativeType
+from app.models import Initiative, InitiativeType, Legislature
 
 log = get_logger(__name__)
 
@@ -56,8 +55,6 @@ _ITEM_HEADER = re.compile(r"^\s*\d{3}/\d{6}(?:/\d{4})?\s*$", re.MULTILINE)
 # Gobierno a: …"), after the exposición de motivos.
 _PETITION = re.compile(r"El Congreso de los Diputados (insta|acuerda|manifiesta)", re.IGNORECASE)
 
-_LEGISLATURE = "XV"
-_LEGISLATURE_START = date(2023, 8, 17)
 _FETCH_DELAY_S = 0.5
 _PAGES_TO_READ = 8
 # The ``#page=`` anchor sometimes points at the page where the item ENDS, not
@@ -124,13 +121,23 @@ async def enrich_motion_texts(*, limit: int = 150) -> dict[str, int]:
     base = settings.congreso_opendata_base_url.rstrip("/")
 
     async with AsyncSessionLocal() as session:
+        # The active legislature: its roman number goes in the portal URL,
+        # and expedientes restart with each legislature.
+        legislature = (
+            await session.execute(
+                select(Legislature)
+                .where(Legislature.status == "active")
+                .order_by(Legislature.start_date.desc())
+                .limit(1)
+            )
+        ).scalar_one()
         rows = (
             await session.execute(
                 select(Initiative.id, Initiative.official_id)
                 .where(
                     Initiative.type.in_([InitiativeType.PROPOSICION_NO_LEY, InitiativeType.MOCION]),
                     Initiative.object_text.is_(None),
-                    Initiative.submitted_at >= _LEGISLATURE_START,
+                    Initiative.legislature_id == legislature.id,
                 )
                 .order_by(Initiative.id.desc())
                 .limit(limit)
@@ -157,7 +164,7 @@ async def enrich_motion_texts(*, limit: int = 150) -> dict[str, int]:
                 detail = await client.get(
                     base
                     + _DETAIL_PATH.format(
-                        legislature=_LEGISLATURE, expediente=quote(expediente, safe="")
+                        legislature=legislature.number, expediente=quote(expediente, safe="")
                     )
                 )
                 await asyncio.sleep(_FETCH_DELAY_S)

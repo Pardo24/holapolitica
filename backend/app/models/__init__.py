@@ -391,7 +391,13 @@ class Initiative(Base, TimestampMixin):
 
     __tablename__ = "initiatives"
     __table_args__ = (
-        UniqueConstraint("chamber_id", "official_id", name="uq_initiative_chamber_official_id"),
+        # Per legislature: expediente numbers restart with each one (0046).
+        UniqueConstraint(
+            "chamber_id",
+            "legislature_id",
+            "official_id",
+            name="uq_initiative_chamber_legislature_official_id",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

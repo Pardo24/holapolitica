@@ -134,7 +134,8 @@ async def _import_xv_step(
         chamber = await _get_congreso_chamber(session)
         legislature = await _get_active_legislature(session, chamber)
         importer = InitiativeImporter(session, chamber, legislature)
-        result = await series_fn(importer, legislature_roman="XV")
+        # The active legislature, whichever it is (XV until 23 Dec 2026).
+        result = await series_fn(importer, legislature_roman=legislature.number)
         log.info(
             "congreso.series.import.done",
             series=series_name,

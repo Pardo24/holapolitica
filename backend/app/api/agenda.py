@@ -94,7 +94,11 @@ async def items_by_topic(
             ScheduledSession,
             ScheduledSession.id == ScheduledAgendaItem.scheduled_session_id,
         )
-        .join(Initiative, Initiative.official_id == ScheduledAgendaItem.official_id)
+        .join(
+            Initiative,
+            (Initiative.official_id == ScheduledAgendaItem.official_id)
+            & (Initiative.legislature_id == ScheduledSession.legislature_id),
+        )
         .join(InitiativeTopic, InitiativeTopic.initiative_id == Initiative.id)
         .join(Topic, Topic.id == InitiativeTopic.topic_id)
         .where(Topic.slug == topic_slug)

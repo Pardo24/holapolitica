@@ -20,10 +20,11 @@ is deferred — see ``docs/STATUS.md``.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from dataclasses import asdict, dataclass
-from datetime import UTC
+from datetime import UTC, date
 from typing import Any
 
 from sqlalchemy import select
@@ -45,6 +46,14 @@ from app.ingest.congreso.initiative_objects import (
     backfill_initiative_objects,
 )
 from app.ingest.congreso.initiatives import InitiativeImporter, InitiativeImportStats
+from app.ingest.congreso.legislature_transition import (
+    legislature_mismatch,
+    open_next_legislature,
+    roman_to_int,
+    roster_start_date,
+    starts_new_legislature,
+)
+from app.ingest.congreso.parse import parse_dmy_date
 from app.ingest.congreso.photos import PhotoBackfillStats, backfill_photos
 from app.ingest.congreso.pnl import import_pnl_xv
 from app.ingest.congreso.series_search import (
@@ -95,6 +104,14 @@ async def import_active_deputies() -> ImportStats:
         async with CongresoClient() as client:
             payload = await client.fetch_active_deputies(fmt="json")
 
+        # The day a new legislature is constituted this file lists the new
+        # chamber: follow it into the next legislature instead of closing the
+        # old one's mandates (see legislature_transition).
+        started = roster_start_date(_roster_start_dates(payload))
+        if starts_new_legislature(legislature, started):
+            assert started is not None
+            legislature = await open_next_legislature(session, chamber, legislature, started)
+
         importer = DeputyImporter(session, chamber, legislature)
         # close_missing: the active roster is authoritative for who holds a
         # seat TODAY, so a deputy absent from it has left the chamber and
@@ -102,6 +119,22 @@ async def import_active_deputies() -> ImportStats:
         # every "350 diputats" count silently drifts upward substitution
         # after substitution).
         return await importer.import_payload(payload, close_missing=True)
+
+
+def _roster_start_dates(payload: bytes) -> list[date]:
+    """Each deputy's FECHACONDICIONPLENA on the active roster, where readable."""
+    try:
+        records = json.loads(payload)
+    except ValueError:
+        return []
+    out: list[date] = []
+    for record in records if isinstance(records, list) else []:
+        raw = (record.get("FECHACONDICIONPLENA") or "").strip() if isinstance(record, dict) else ""
+        try:
+            out.append(parse_dmy_date(raw))
+        except ValueError:
+            continue
+    return out
 
 
 async def import_legislature_deputies(roman: str, number: int) -> ImportStats:
@@ -177,6 +210,16 @@ async def import_latest_session_votes() -> VoteImportStats | None:
 
         if bundle is None:
             log.warning("bootstrap.votes.no_session_exposed")
+            return None
+        if legislature_mismatch(legislature, bundle.ref.legislature):
+            # A new legislature's votes before its roster opened it (or an
+            # old one's after): filing them under the active legislature
+            # would mix the two. The deputies job opens the new one.
+            log.error(
+                "bootstrap.votes.other_legislature",
+                portal_legislature=bundle.ref.legislature,
+                active=legislature.number,
+            )
             return None
 
         log.info(
@@ -382,6 +425,7 @@ async def import_initiatives() -> dict[str, InitiativeImportStats]:
                     await enrich_session.execute(
                         _select(Initiative).where(
                             Initiative.chamber_id == chamber.id,
+                            Initiative.legislature_id == legislature.id,
                             Initiative.official_id == official_id,
                         )
                     )
@@ -791,7 +835,11 @@ async def enrich_deputy_photos() -> PhotoBackfillStats:
     new mandate cycle. See ``app.ingest.congreso.photos`` for licensing.
     """
     async with AsyncSessionLocal() as session:
-        return await backfill_photos(session=session)
+        chamber = await _get_congreso_chamber(session)
+        legislature = await _get_active_legislature(session, chamber)
+        return await backfill_photos(
+            session=session, legislature_number=str(roman_to_int(legislature.number))
+        )
 
 
 async def generate_all_plain_summaries(lang: str = "ca") -> dict[str, int | str]:

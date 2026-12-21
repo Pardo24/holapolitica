@@ -86,7 +86,7 @@ async def _invalidate_aggregate_caches() -> None:
 
 
 async def _warm_aggregate_caches() -> None:
-    """Populate the expensive aggregate keys for legislature 1.
+    """Populate the expensive aggregate keys for the active legislature.
 
     The two metric functions below are the slowest queries the API
     serves (full per-legislature aggregation across every vote
@@ -95,29 +95,42 @@ async def _warm_aggregate_caches() -> None:
     is a nice-to-have, freshness is contractually guaranteed by the
     invalidation step above plus the 24 h TTL safety net.
     """
+    from sqlalchemy import select as _select
+
     from app.api.persons import deputy_metrics
     from app.metrics import (
         compute_group_coincidence_matrix,
         compute_group_summary,
     )
+    from app.models import Legislature
     from app.services.cache import cached
 
     try:
         async with AsyncSessionLocal() as session:
+            # The active legislature: id 1 is XV, and the XVI opened on
+            # 23 Dec 2026 gets a new id (see legislature_transition).
+            leg_id = (
+                await session.execute(
+                    _select(Legislature.id)
+                    .where(Legislature.status == "active")
+                    .order_by(Legislature.start_date.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none() or 1
             await cached(
-                "metrics:group-summary:1",
+                f"metrics:group-summary:{leg_id}",
                 86400,
-                lambda: compute_group_summary(session, legislature_id=1),
+                lambda: compute_group_summary(session, legislature_id=leg_id),
             )
             await cached(
-                "metrics:coincidence:1::",
+                f"metrics:coincidence:{leg_id}::",
                 86400,
                 lambda: compute_group_coincidence_matrix(
-                    session, legislature_id=1, from_date=None, to_date=None
+                    session, legislature_id=leg_id, from_date=None, to_date=None
                 ),
             )
             # "El teu diputat": every province's page reads this one.
-            await deputy_metrics(session, 1)
+            await deputy_metrics(session, leg_id)
         log.info("cache.warmed", scope="aggregates")
     except Exception as e:
         # Warming is best-effort; the user-facing API still works
@@ -195,7 +208,7 @@ def ingest_latest_votes() -> int | None:
             except Exception as exc:  # pragma: no cover — defensive
                 log.warning("link_votes.after_ingest.failed", error=str(exc))
             try:
-                _enqueue_push_fanout_for_recent_votes()
+                await _enqueue_push_fanout_for_recent_votes()
             except Exception as exc:  # pragma: no cover — defensive
                 log.warning("push.enqueue.failed", error=str(exc))
             # New votes change every aggregate on /stats — bust the cache.
@@ -215,7 +228,7 @@ def ingest_latest_votes() -> int | None:
     return asyncio.run(_run())
 
 
-def _enqueue_push_fanout_for_recent_votes(window_minutes: int = 60) -> None:
+async def _enqueue_push_fanout_for_recent_votes(window_minutes: int = 60) -> None:
     """Find votes inserted in the last ``window_minutes`` that are classifiable
     (i.e. linked to an Initiative that has at least one topic) and enqueue a
     push fan-out job per vote.
@@ -223,6 +236,10 @@ def _enqueue_push_fanout_for_recent_votes(window_minutes: int = 60) -> None:
     Filtering by ``created_at`` is robust to backfills (older votes won't be
     re-broadcast) and avoids passing a list of ids through the call chain —
     the importer returns counters only, not row ids.
+
+    Async because its caller already runs in an event loop: it called
+    asyncio.run() here, which raised on every run, so from at least
+    December 2026 no new vote sent a push notification.
     """
 
     from datetime import datetime, timedelta
@@ -244,7 +261,7 @@ def _enqueue_push_fanout_for_recent_votes(window_minutes: int = 60) -> None:
             )
             return [int(r) for r in rows.scalars().all()]
 
-    ids = asyncio.run(_collect())
+    ids = await _collect()
     for vote_id in ids:
         enqueue_push_fanout(vote_id)
     log.info("push.fanout.enqueued", count=len(ids))
