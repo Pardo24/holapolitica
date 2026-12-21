@@ -200,7 +200,7 @@ function isCacheableResponse(res) {
 const store = new Map();
 let storeBytes = 0;
 const inflight = new Map();
-const stats = { hit: 0, stale: 0, miss: 0, pass: 0, coalesced: 0, crawlerMiss: 0, shed: 0, blocked: 0 };
+const stats = { hit: 0, stale: 0, miss: 0, pass: 0, coalesced: 0, crawlerMiss: 0, shed: 0, blocked: 0, cookieless: 0 };
 
 function remember(key, entry) {
   const old = store.get(key);
@@ -326,6 +326,48 @@ const isCrawler = (req) => {
   return CRAWLER.test(ua) && !PREVIEW.test(ua);
 };
 
+// Nor does every scraper keep a user agent: in December 2026 one came back
+// within days as a different browser, once a fictional Chrome 159, from a
+// few hundred rented IPs at 37 requests a second. What none of them keep is
+// cookies. A browser stores the NEXT_LOCALE cookie the first page sets and
+// sends it from then on, so a person makes one request without it; an
+// address that has made COOKIELESS_LIMIT of them in ten minutes is a
+// program, whatever it says it is. Shared addresses (a school, a mobile
+// carrier) can cross the line too: they only lose priority on pages nobody
+// has opened lately, never the cached ones.
+const COOKIELESS_LIMIT = Number(process.env.COOKIELESS_LIMIT ?? 8);
+const COOKIELESS_WINDOW_MS = 10 * 60_000;
+/** client address -> { n, since } */
+const cookieless = new Map();
+
+function clientAddress(req) {
+  // Caddy sets X-Forwarded-For to the address it saw; the last entry is its own.
+  const xff = req.headers['x-forwarded-for'];
+  const last = typeof xff === 'string' ? xff.split(',').pop() : undefined;
+  return (last ?? req.socket.remoteAddress ?? '').trim();
+}
+
+/** Counts this request; true once its address keeps asking without cookies. */
+function keepsNoCookies(req) {
+  if (readCookie(req.headers.cookie, 'NEXT_LOCALE')) return false;
+  const ip = clientAddress(req);
+  const now = Date.now();
+  let seen = cookieless.get(ip);
+  if (!seen || now - seen.since > COOKIELESS_WINDOW_MS) {
+    seen = { n: 0, since: now };
+    cookieless.set(ip, seen);
+  }
+  seen.n++;
+  return seen.n > COOKIELESS_LIMIT;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, seen] of cookieless) {
+    if (now - seen.since > COOKIELESS_WINDOW_MS) cookieless.delete(ip);
+  }
+}, 60_000).unref();
+
 const CRAWLER_SLOTS = Number(process.env.CRAWLER_SLOTS ?? 2);
 const CRAWLER_QUEUE = Number(process.env.CRAWLER_QUEUE ?? 40);
 const CRAWLER_WAIT_MS = 15_000;
@@ -369,6 +411,8 @@ async function handle(req, res) {
   }
   if (!isCacheableRequest(req)) return passThrough(req, res);
 
+  const crawler = isCrawler(req) || keepsNoCookies(req);
+  if (crawler && !isCrawler(req)) stats.cookieless++;
   const key = cacheKey(req);
   const entry = store.get(key);
   const age = entry ? Date.now() - entry.at : Infinity;
@@ -399,8 +443,9 @@ async function handle(req, res) {
   // Those misses take a crawler slot, and when none is free they get an
   // empty answer at once: the router then loads that page normally if the
   // link is followed, so a person loses only the head start.
-  if (req.headers['next-router-prefetch'] && !isCrawler(req)) {
-    if (crawlerActive >= CRAWLER_SLOTS) {
+  if (req.headers['next-router-prefetch']) {
+    // A program has no use for a head start.
+    if (crawler || crawlerActive >= CRAWLER_SLOTS) {
       stats.shed++;
       res.writeHead(204, { 'x-page-cache': 'BUSY' });
       return res.end();
@@ -413,7 +458,7 @@ async function handle(req, res) {
     }
   }
 
-  if (!isCrawler(req)) return serveMiss(req, res, key);
+  if (!crawler) return serveMiss(req, res, key);
 
   stats.crawlerMiss++;
   if (!(await crawlerSlot())) {
@@ -460,7 +505,8 @@ setInterval(() => {
   if (!total && !stats.pass) return;
   console.log(
     `page cache: ${stats.hit} hit, ${stats.stale} stale, ${stats.miss} miss (${stats.coalesced} coalesced), ` +
-      `${stats.pass} pass; crawlers: ${stats.crawlerMiss} misses, ${stats.shed} told to come back, ${stats.blocked} blocked; ` +
+      `${stats.pass} pass; crawlers: ${stats.crawlerMiss} misses, ${stats.shed} told to come back, ${stats.blocked} blocked, ` +
+      `${stats.cookieless} requests from cookieless addresses (${cookieless.size} addresses); ` +
       `${store.size} pages, ${(storeBytes / 1048576).toFixed(1)} MB`,
   );
   for (const k of Object.keys(stats)) stats[k] = 0;

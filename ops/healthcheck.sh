@@ -35,7 +35,11 @@ done
 curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:8000/health \
   || note "the API does not answer /health on the box"
 
-curl -fsS --max-time 20 -o /dev/null https://www.holapolitica.org/ \
+# Not as "curl": the page cache counts curl as a crawler, and crawlers are
+# told to come back later (503) while it is busy. That alone sent 24 false
+# "the public site does not answer" mails in December 2026, while people
+# were being served.
+curl -fsS --max-time 20 -A 'holapolitica-healthcheck' -o /dev/null https://www.holapolitica.org/ \
   || note "the public site does not answer"
 
 # rq-scheduler: the earliest scheduled job should be in the future. An hour

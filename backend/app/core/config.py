@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # DB_MAX_OVERFLOW in .env tune them without a release.
     db_pool_size: int = 5
     db_max_overflow: int = 3
+    # Longest a query may run, in ms; 0 is no limit. Set on the API service
+    # only (docker-compose.prod.yml): the jobs legitimately run long. A law
+    # list a crawler asked for was found still running after 7.5 minutes
+    # (2026-12-21), holding a core long after its request had given up.
+    db_statement_timeout_ms: int = 0
 
     # Redis (used by RQ workers)
     redis_url: str = "redis://redis:6379/0"

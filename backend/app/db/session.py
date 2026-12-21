@@ -29,7 +29,16 @@ engine = create_async_engine(
     # in a fraction of that. A web API's queries are never long enough to
     # win it back.
     connect_args=(
-        {"server_settings": {"jit": "off"}}
+        {
+            "server_settings": {
+                "jit": "off",
+                **(
+                    {"statement_timeout": str(_settings.db_statement_timeout_ms)}
+                    if _settings.db_statement_timeout_ms > 0
+                    else {}
+                ),
+            }
+        }
         if _settings.database_url.startswith("postgresql")
         else {}
     ),
