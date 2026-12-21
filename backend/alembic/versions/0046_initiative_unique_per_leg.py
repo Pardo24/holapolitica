@@ -5,7 +5,7 @@ bill is 121/000001 again. With the old (chamber, official_id) key the
 importer would have overwritten the XV bill with that number with the new
 one. All rows so far are the XV's (legislature 1), so no duplicates exist.
 
-Revision ID: 0046_initiative_unique_per_legislature
+Revision ID: 0046_initiative_unique_per_leg
 Revises: 0045_interest_declarations
 """
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "0046_initiative_unique_per_legislature"
+revision: str = "0046_initiative_unique_per_leg"
 down_revision: str | None = "0045_interest_declarations"
 branch_labels = None
 depends_on = None

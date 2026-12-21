@@ -6,7 +6,7 @@ published it. With ``boe_entry_in_force`` they make the /seguiment tracker:
 approved by Congress, published, in force.
 
 Revision ID: 0047_initiative_boe_publication
-Revises: 0046_initiative_unique_per_legislature
+Revises: 0046_initiative_unique_per_leg
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0047_initiative_boe_publication"
-down_revision: str | None = "0046_initiative_unique_per_legislature"
+down_revision: str | None = "0046_initiative_unique_per_leg"
 branch_labels = None
 depends_on = None
 
