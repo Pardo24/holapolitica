@@ -49,6 +49,7 @@ export async function LawCard({
   parsed,
   locale,
   profileKey,
+  journey,
 }: {
   initiative: InitiativeListItem;
   parsed: ParsedProposer;
@@ -56,6 +57,9 @@ export async function LawCard({
   /** On a "what affects you" page: show what the text establishes for
    *  that situation, right under the headline. */
   profileKey?: string;
+  /** What happened after the vote (/seguiment): the steps to the BOE,
+   *  across the top of the card's foot. */
+  journey?: React.ReactNode;
 }) {
   const t = await getTranslations('lleis');
   const tStats = await getTranslations('stats');
@@ -93,20 +97,30 @@ export async function LawCard({
   // The colour follows the verdict wherever it comes from: the latest vote,
   // or the initiative's own status when that is the verdict (a rejected
   // proposición de ley carries it in its status).
+  // A decree-law the Diputación Permanente decided while the Cortes were
+  // dissolved: no vote file, but the BOE records the outcome.
+  const boeOutcome =
+    initiative.type === 'real_decreto_ley' && vote === null ? (initiative.validation_outcome ?? null) : null;
   const toneKey =
     outcomeKey ??
+    (boeOutcome === 'convalidated' ? 'approved' : boeOutcome === 'repealed' ? 'rejected' : null) ??
     (initiative.status === 'approved' || initiative.status === 'rejected' ? initiative.status : null);
   // A decree-law is law from the day it is published; the Congress only
   // validates it afterwards. "Presentada · not voted yet" read as if it
   // were not in force.
   const decreeInForce =
-    initiative.type === 'real_decreto_ley' && vote === null && !['expired', 'withdrawn', 'rejected'].includes(initiative.status);
+    initiative.type === 'real_decreto_ley' &&
+    vote === null &&
+    boeOutcome === null &&
+    !['expired', 'withdrawn', 'rejected'].includes(initiative.status);
   const outcomeLabel = outcomeKey
     ? tVotes(`result.${outcomeKey}` as 'result.approved')
-    : decreeInForce
+    : boeOutcome
+      ? t(boeOutcome === 'convalidated' ? 'card_decree_convalidated' : 'card_decree_repealed')
+      : decreeInForce
       ? t('card_decree_in_force')
       : statusLabel;
-  const dateIso = vote?.voted_at ?? initiative.submitted_at;
+  const dateIso = vote?.voted_at ?? (boeOutcome ? initiative.validation_on : null) ?? initiative.submitted_at;
   const dateLabel = dateIso
     ? new Date(dateIso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
@@ -233,7 +247,9 @@ export async function LawCard({
           tally={vote && !vote.approved_by_assent ? vote : null}
           note={
             vote === null
-              ? initiative.status === 'expired'
+              ? boeOutcome
+                ? t('card_decree_via_boe')
+                : initiative.status === 'expired'
                 ? t('card_expired_unvoted')
                 : initiative.status === 'withdrawn'
                   ? t('card_withdrawn_unvoted')
@@ -251,8 +267,9 @@ export async function LawCard({
       }
       groups={vote && !vote.approved_by_assent ? <GroupRows groups={vote.groups} /> : null}
       foot={
-        hasProposer || pdf ? (
+        hasProposer || pdf || journey ? (
           <>
+            {journey}
             {/* Who tabled it, across the foot where it is seen at once: a
                 law is read through who asks for it. */}
             {parsed.isGovernment || parsed.groups.length > 0 ? (

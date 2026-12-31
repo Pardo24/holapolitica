@@ -406,7 +406,10 @@
     "card_expired_unvoted": "It lapsed when the term ended without a vote: it will not be voted.",
     "card_withdrawn_unvoted": "It was withdrawn before the plenary voted it.",
     "card_decree_in_force": "In force",
-    "card_decree_pending": "Awaiting validation by Congress (the plenary or, with the Cortes dissolved, the Standing Committee)."
+    "card_decree_pending": "Awaiting validation by Congress (the plenary or, with the Cortes dissolved, the Standing Committee).",
+    "card_decree_convalidated": "Ratified",
+    "card_decree_repealed": "Repealed",
+    "card_decree_via_boe": "Decided by the Standing Committee while the Cortes were dissolved. The outcome is from the BOE: Congress does not publish the count."
   },
   "agenda_2030": {
     "eyebrow": "What it is, what it isn't, and what Congress has voted.",
@@ -927,7 +930,8 @@
     "mobile_investigate_parties": "Explore the parties",
     "ple_approved": "{n, plural, one {# initiative passed} other {# initiatives passed}}",
     "ple_rejected": "{n, plural, one {# rejected} other {# rejected}}",
-    "cta_tracker": "Track the laws"
+    "cta_tracker": "Track the laws",
+    "tracker_see": "See the tracker"
   },
   "deputy": {
     "title": "Deputies & parties",
@@ -3120,6 +3124,7 @@
     "counts_label": "Summary",
     "count_laws": "laws passed",
     "count_laws_detail": "{published} published in the BOE · {pending} awaiting publication",
+    "count_laws_detail_concluded": "{published} published in the BOE · {pending} never published",
     "count_decrees": "decree-laws",
     "count_decrees_detail": "{convalidated} upheld · {repealed} repealed · {pending} awaiting a vote",
     "how_laws": "A law passed by Congress may still go through the Senate. It takes effect once the BOE publishes it, from the date the law itself sets.",

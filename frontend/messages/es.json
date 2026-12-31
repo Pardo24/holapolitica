@@ -406,7 +406,10 @@
     "card_expired_unvoted": "Decayó al terminar la legislatura sin votarse: ya no se votará.",
     "card_withdrawn_unvoted": "La retiraron antes de votarla en el pleno.",
     "card_decree_in_force": "En vigor",
-    "card_decree_pending": "Pendiente de que el Congreso lo convalide (el Pleno o, con las Cortes disueltas, la Diputación Permanente)."
+    "card_decree_pending": "Pendiente de que el Congreso lo convalide (el Pleno o, con las Cortes disueltas, la Diputación Permanente).",
+    "card_decree_convalidated": "Convalidado",
+    "card_decree_repealed": "Derogado",
+    "card_decree_via_boe": "Lo decidió la Diputación Permanente, con las Cortes disueltas. El resultado es del BOE: el Congreso no publica el recuento."
   },
   "agenda_2030": {
     "eyebrow": "Qué es, qué no es y qué ha votado el Congreso.",
@@ -927,7 +930,8 @@
     "mobile_investigate_parties": "Investiga los partidos",
     "ple_approved": "{n, plural, one {# iniciativa aprobada} other {# iniciativas aprobadas}}",
     "ple_rejected": "{n, plural, one {# rechazada} other {# rechazadas}}",
-    "cta_tracker": "Seguimiento de las leyes"
+    "cta_tracker": "Seguimiento de las leyes",
+    "tracker_see": "Ver el seguimiento"
   },
   "deputy": {
     "title": "Diputados y partidos",
@@ -3120,6 +3124,7 @@
     "counts_label": "Resumen",
     "count_laws": "leyes aprobadas",
     "count_laws_detail": "{published} publicadas en el BOE · {pending} pendientes de publicar",
+    "count_laws_detail_concluded": "{published} publicadas en el BOE · {pending} sin publicar",
     "count_decrees": "decretos ley",
     "count_decrees_detail": "{convalidated} convalidados · {repealed} derogados · {pending} pendientes de votar",
     "how_laws": "Una ley aprobada en el Congreso aún puede pasar por el Senado. Tiene efectos cuando el BOE la publica, a partir de la fecha que ella misma fija.",

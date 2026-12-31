@@ -406,7 +406,10 @@
     "card_expired_unvoted": "Va decaure en acabar la legislatura sense votar-se: ja no es votarà.",
     "card_withdrawn_unvoted": "La van retirar abans de votar-la al ple.",
     "card_decree_in_force": "En vigor",
-    "card_decree_pending": "Pendent que el Congrés el convalidi (el Ple o, amb les Corts dissoltes, la Diputació Permanent)."
+    "card_decree_pending": "Pendent que el Congrés el convalidi (el Ple o, amb les Corts dissoltes, la Diputació Permanent).",
+    "card_decree_convalidated": "Convalidat",
+    "card_decree_repealed": "Derogat",
+    "card_decree_via_boe": "Ho va decidir la Diputació Permanent, amb les Corts dissoltes. El resultat és del BOE: el Congrés no en publica el recompte."
   },
   "agenda_2030": {
     "eyebrow": "Què és, què no és i què n'ha votat el Congrés.",
@@ -927,7 +930,8 @@
     "mobile_investigate_parties": "Investiga els partits",
     "ple_approved": "{n, plural, one {# iniciativa aprovada} other {# iniciatives aprovades}}",
     "ple_rejected": "{n, plural, one {# rebutjada} other {# rebutjades}}",
-    "cta_tracker": "Seguiment de les lleis"
+    "cta_tracker": "Seguiment de les lleis",
+    "tracker_see": "Veure el seguiment"
   },
   "deputy": {
     "title": "Diputats i partits",
@@ -3119,6 +3123,7 @@
     "counts_label": "Resum",
     "count_laws": "lleis aprovades",
     "count_laws_detail": "{published} publicades al BOE · {pending} pendents de publicar",
+    "count_laws_detail_concluded": "{published} publicades al BOE · {pending} sense publicar",
     "count_decrees": "decrets llei",
     "count_decrees_detail": "{convalidated} convalidats · {repealed} derogats · {pending} pendents de votar",
     "how_laws": "Una llei aprovada al Congrés encara pot passar pel Senat. Té efectes quan el BOE la publica, a partir de la data que ella mateixa fixa.",

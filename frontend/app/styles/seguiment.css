@@ -221,3 +221,19 @@
   font-size: 13px;
   color: var(--ink-3);
 }
+
+/* The law cards (as on /lleis), with the steps after the vote across the
+   top of each card's foot. */
+.track-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vcard__foot > .track-steps {
+  flex-basis: 100%;
+  order: -1;
+  margin: 0 0 2px;
+}

@@ -1360,6 +1360,10 @@ export interface Initiative {
   boe_entry_in_force?: string | null;
   /** The norm's official title as the BOE published it ("Ley 8/2026, de ..."). */
   boe_title?: string | null;
+  /** A decree-law's fate in Congress per the BOE (decisions of the
+   *  Diputación Permanente have no vote file), and the day of it. */
+  validation_outcome?: 'convalidated' | 'repealed' | null;
+  validation_on?: string | null;
   /** The day the BOE published it, YYYY-MM-DD. */
   boe_published_on?: string | null;
   /**
