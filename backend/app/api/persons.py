@@ -208,6 +208,7 @@ async def deputies_by_constituency(
                     ParliamentaryGroup.slug,
                     ParliamentaryGroup.name_short,
                     ParliamentaryGroup.color_hex,
+                    Mandate.electoral_list_party,
                 )
                 .join(Mandate, Mandate.person_id == Person.id)
                 .outerjoin(
@@ -227,7 +228,7 @@ async def deputies_by_constituency(
 
         cards: list[DeputyCard] = []
         seen: set[int] = set()
-        for pid, full_name, photo, const, slug, short, color in person_rows:
+        for pid, full_name, photo, const, slug, short, color, list_party in person_rows:
             if pid in seen:
                 continue
             seen.add(pid)
@@ -239,7 +240,9 @@ async def deputies_by_constituency(
                     photo_url=photo,
                     constituency=const,
                     group_slug=slug,
-                    group_short=short,
+                    # A new legislature's first days: no groups yet, so the
+                    # list each deputy was elected on stands in for one.
+                    group_short=short if slug is not None else list_party,
                     group_color=color,
                     attendance_pct=attendance_pct,
                     dissidence_pct=dissidence_pct,

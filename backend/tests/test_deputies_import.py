@@ -170,3 +170,34 @@ async def test_historical_import_never_closes(db_session: AsyncSession) -> None:
     )
     stats = await _import(db_session, chamber, leg, ["García Pérez, Ana"], close_missing=False)
     assert stats.mandates_closed == 0
+
+
+async def test_new_legislature_roster_without_groups(db_session: AsyncSession) -> None:
+    """The XVI roster (23 Dec 2026) listed 350 deputies and no group: the
+    importer crashed on the missing key and imported nobody for a week.
+    The deputies come in without a group; the group arrives later."""
+    chamber, leg = await _seed_context(db_session)
+    bare = {
+        "NOMBRE": "Abades Martínez, Cristina",
+        "CIRCUNSCRIPCION": "Lugo",
+        "FORMACIONELECTORAL": "PP",
+        "FECHACONDICIONPLENA": "23/12/2026",
+        "FECHAALTA": "16/12/2026",
+    }
+    importer = DeputyImporter(db_session, chamber, leg)
+    stats = await importer.import_payload(json.dumps([bare]).encode())
+    assert stats.mandates_created == 1
+    assert stats.groups_created == 0
+    assert (await db_session.execute(select(GroupMembership))).scalars().all() == []
+
+    # Days later the groups are constituted: the same mandate gets one.
+    grouped = {
+        **bare,
+        "GRUPOPARLAMENTARIO": "Grupo Parlamentario Popular en el Congreso",
+        "FECHAALTAENGRUPOPARLAMENTARIO": "08/01/2027",
+    }
+    stats = await importer.import_payload(json.dumps([grouped]).encode())
+    assert stats.mandates_created == 0
+    assert stats.memberships_created == 1
+    membership = (await db_session.execute(select(GroupMembership))).scalar_one()
+    assert membership.start_date == date(2027, 1, 8)

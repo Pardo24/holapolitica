@@ -50,6 +50,10 @@ SCHEDULE_DEFINITIONS: list[tuple[str, str, str, object]] = [
     # only — rq.validate_job_id rejects dots.
     ("monitor-ingest-latest-votes", "ingest", "0 */4 * * *", jobs.ingest_latest_votes),
     ("monitor-ingest-deputies", "ingest", "30 6 * * *", jobs.ingest_active_deputies),
+    # Sittings the 4-hourly job never saw as "latest" (the XV's last one,
+    # 2 Oct 2026, was missing until Dec): compare the portal's calendar
+    # with the DB, before the morning link and summary passes.
+    ("monitor-catch-up-votes", "ingest", "20 6 * * *", jobs.catch_up_vote_days),
     ("monitor-ingest-initiatives", "ingest", "45 6 * * *", jobs.ingest_initiatives),
     # PNL (Proposición no de Ley, series 162) scraped from the
     # Liferay search portlet — daily, after the bulk-JSON initiatives
@@ -197,7 +201,19 @@ SCHEDULE_DEFINITIONS: list[tuple[str, str, str, object]] = [
 
 # RQ kills a job after 180 s unless told otherwise. One speech is one LLM call
 # at the provider's pace, so a plenary week's speeches take far longer.
-JOB_TIMEOUTS_S: dict[str, int] = {"monitor-debate-quotes": 3600}
+JOB_TIMEOUTS_S: dict[str, int] = {
+    "monitor-debate-quotes": 3600,
+    # One long reasoning-model call per law: 36 of these runs hit the 180 s
+    # default in a week (Dec 2026) and lost the batch they had paid for.
+    "monitor-law-profiles-pending": 1800,
+    "monitor-law-text-pending": 1800,
+    # boe.es at one request a second: searches, details, decree outcomes.
+    "monitor-enrich-boe": 1800,
+    # A missed sitting is ~2 requests at 1 req/s plus its import.
+    "monitor-catch-up-votes": 1800,
+    # A new legislature's roster: 350 deputies, most of them new rows.
+    "monitor-ingest-deputies": 900,
+}
 
 
 def install() -> None:

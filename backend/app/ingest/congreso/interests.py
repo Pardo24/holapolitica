@@ -263,7 +263,7 @@ async def structure(
     settings: Settings, client: httpx.AsyncClient, kind: str, ocr_text: str
 ) -> dict[str, Any]:
     """The document's fields from the OCR text, as the large model copies them."""
-    from app.services.llm_http import post_llm
+    from app.services.llm_http import message_text, post_llm
 
     body = {
         "model": settings.asset_structure_model,
@@ -285,7 +285,7 @@ async def structure(
         headers=_headers(settings),
         min_interval_s=settings.llm_min_interval_s,
     )
-    content = str(r.json()["choices"][0]["message"]["content"])
+    content = message_text(r.json())
     parsed = json.loads(content[content.find("{") : content.rfind("}") + 1])
     if not isinstance(parsed, dict):
         raise ValueError("model did not return an object")

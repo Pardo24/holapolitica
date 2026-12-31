@@ -25,7 +25,7 @@ import httpx
 from app.classify.prompts import build_user_prompt, system_prompt_for
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
-from app.services.llm_http import post_llm
+from app.services.llm_http import message_text, post_llm
 
 log = get_logger(__name__)
 
@@ -105,7 +105,7 @@ class _ChatCompletionsClassifier(Classifier):
             )
 
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            content = message_text(response.json())
         except (KeyError, IndexError, json.JSONDecodeError) as e:
             raise ClassifierError(f"Unexpected response shape from {self.name}") from e
 

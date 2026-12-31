@@ -445,6 +445,13 @@ class Initiative(Base, TimestampMixin):
     # de ...", carrying its number) and the day the BOE published it (0047).
     boe_title: Mapped[str | None] = mapped_column(Text)
     boe_published_on: Mapped[date | None] = mapped_column(Date)
+    # A decree-law's fate in Congress as the BOE records it (0048):
+    # "convalidated" or "repealed", and the day of the resolution. The
+    # Diputación Permanente decides them while the chamber is dissolved,
+    # and its votes are not in the open-data vote files: without this,
+    # every decree of an election autumn stayed "pending" forever.
+    validation_outcome: Mapped[str | None] = mapped_column(String(16))
+    validation_on: Mapped[date | None] = mapped_column(Date)
     # Plain-language explanations produced by an LLM, per locale. May be
     # NULL when the generator returned [INSUFICIENT] or when generation
     # hasn't run yet. See ``app.services.plain_summary``.

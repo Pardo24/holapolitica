@@ -299,6 +299,26 @@ def fan_out_vote_push(vote_id: int) -> dict[str, int]:
     return asyncio.run(_run())
 
 
+def catch_up_vote_days() -> int:
+    """RQ entrypoint: import any listed plenary-vote day the DB lacks.
+
+    No push notifications: whatever this finds is days old by definition.
+    Returns the number of sittings imported.
+    """
+
+    async def _run() -> int:
+        from app.ingest.congreso.bootstrap import catch_up_vote_days as _catch_up
+
+        results = await _catch_up()
+        imported = sum(r.sessions_imported_now for r in results)
+        if imported:
+            await backfill_vote_initiative_links()
+            await _invalidate_aggregate_caches()
+        return imported
+
+    return asyncio.run(_run())
+
+
 def ingest_active_deputies() -> int:
     """RQ entrypoint: refresh the active deputies snapshot.
 

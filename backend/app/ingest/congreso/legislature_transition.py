@@ -25,11 +25,11 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
-from app.models import Chamber, GroupMembership, Legislature, LegislatureStatus, Mandate
+from app.models import Chamber, Legislature, LegislatureStatus
 
 log = get_logger(__name__)
 
@@ -110,21 +110,12 @@ async def open_next_legislature(
     ).scalar_one_or_none()
     active.status = LegislatureStatus.CONCLUDED
     active.end_date = started - timedelta(days=1)
-    # Its seats end with it: the new roster opens the new mandates, and an
-    # open XV mandate would count a re-elected deputy twice.
-    open_mandates = select(Mandate.id).where(
-        Mandate.legislature_id == active.id, Mandate.end_date.is_(None)
-    )
-    await session.execute(
-        update(GroupMembership)
-        .where(GroupMembership.mandate_id.in_(open_mandates), GroupMembership.end_date.is_(None))
-        .values(end_date=active.end_date)
-    )
-    await session.execute(
-        update(Mandate)
-        .where(Mandate.legislature_id == active.id, Mandate.end_date.is_(None))
-        .values(end_date=active.end_date)
-    )
+    # Its mandates stay as they were: in a concluded legislature an open
+    # mandate is "in office when it ended", the convention of every past
+    # term (X-XIV), and what its hemicycle, groups and deputy lists read.
+    # Closing them all (as the first version did, 23 Dec 2026) emptied the
+    # XV's map and groups. Every query is scoped by legislature, so the new
+    # term's mandates never mix with these.
     if nxt is None:
         nxt = Legislature(
             chamber_id=chamber.id,

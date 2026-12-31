@@ -107,7 +107,7 @@ def vote_stage(
         return "totality"
     if sg.startswith("votación de conjunto") or d.startswith("votación de conjunto"):
         return "whole"
-    if sg.startswith("votación del dictamen"):
+    if sg.startswith("votación del dictamen") or d.startswith("votación del dictamen"):
         return "final"
     if t.startswith("enmiendas del senado"):
         return "senate_amendment"

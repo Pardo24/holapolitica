@@ -233,3 +233,73 @@ def test_source_says_which_text_was_read() -> None:
     assert clip_text("abc") == ("abc", False)
     long_text, cut = clip_text("x" * 70_000)
     assert cut and len(long_text) == 60_000
+
+
+def test_validation_outcome_from_later_references() -> None:
+    from datetime import date
+
+    from app.ingest.boe import parse_validation_outcome
+
+    def payload(posterior: object) -> dict[str, object]:
+        return {"data": [{"referencias": {"posteriores": [{"posterior": posterior}]}}]}
+
+    convalidated = {
+        "id_norma": "BOE-A-2026-27041",
+        "relacion": {"codigo": "301", "texto": "SE PUBLICA  Acuerdo de convalidación"},
+        "texto": ", por Resolución de 22 de diciembre de 2026",
+    }
+    # One reference comes as an object, several as a list.
+    assert parse_validation_outcome(payload(convalidated)) == (
+        "convalidated",
+        date(2026, 12, 22),
+    )
+    repealed = {
+        "id_norma": "BOE-A-2026-20526",
+        "relacion": {"codigo": "210", "texto": "SE DEROGA"},
+        "texto": ", por Resolución de 2 de octubre de 2026",
+    }
+    by_later_decree = {
+        "id_norma": "BOE-A-2026-26787",
+        "relacion": {"codigo": "210", "texto": "SE DEROGA"},
+        "texto": "el art. 3, por Real Decreto-ley 49/2026, de 21 de diciembre",
+    }
+    assert parse_validation_outcome(payload([by_later_decree, repealed])) == (
+        "repealed",
+        date(2026, 10, 2),
+    )
+    assert parse_validation_outcome(payload([by_later_decree])) is None
+    assert parse_validation_outcome({"data": []}) is None
+
+
+def test_law_search_skips_older_laws_and_other_ranks() -> None:
+    from datetime import date
+
+    from app.ingest.boe import _best_law_hit, _law_title_tail
+
+    assert _law_title_tail("Ley 9/2025, de 3 de diciembre, de Movilidad Sostenible.") == (
+        "de Movilidad Sostenible"
+    )
+    items = [
+        {  # the law the bill amends: published long before the bill
+            "identificador": "BOE-A-2002-5852",
+            "titulo": "Ley Orgánica 1/2002, de 22 de marzo, reguladora del Derecho de Asociación.",
+            "url_html_consolidada": "https://www.boe.es/buscar/act.php?id=BOE-A-2002-5852",
+            "fecha_publicacion": "20020326",
+            "ambito": {"codigo": "1"},
+            "rango": {"codigo": "1290"},
+        },
+        {  # an instruction quoting the law's words
+            "identificador": "BOE-A-2025-22665",
+            "titulo": "Instrucción 3/2025 reguladora del Derecho de Asociación.",
+            "url_html_consolidada": "https://www.boe.es/buscar/act.php?id=BOE-A-2025-22665",
+            "fecha_publicacion": "20251110",
+            "ambito": {"codigo": "1"},
+            "rango": {"codigo": "1500"},
+        },
+    ]
+    hit, _ = _best_law_hit(
+        "por la que se modifica la Ley Orgánica 1/2002, de 22 de marzo, reguladora del Derecho de Asociación",
+        items,
+        not_before=date(2024, 3, 1),
+    )
+    assert hit is None

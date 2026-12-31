@@ -156,3 +156,16 @@ def test_parser_keeps_the_subgroup() -> None:
         == "Enmiendas presentadas por el Grupo Parlamentario Popular en el Congreso"
     )
     assert parsed.subgroup_text == "Enmienda 26."
+
+
+def test_dictamen_named_in_the_description_is_final() -> None:
+    from app.services.vote_stage import vote_stage
+
+    assert (
+        vote_stage(
+            "Dictámenes de Comisiones sobre iniciativas legislativas.",
+            "Votación del dictamen de la Proposición de Ley sobre concesión de nacionalidad.",
+            None,
+        )
+        == "final"
+    )

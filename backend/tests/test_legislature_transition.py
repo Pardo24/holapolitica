@@ -138,11 +138,13 @@ async def test_opening_the_xvi_concludes_the_xv(session: AsyncSession) -> None:
         .all()
     )
     assert [leg.number for leg in active] == ["XVI"]
-    # Her XV seat ended with the XV; a re-election opens a new mandate.
+    # Her XV seat stays as it was when the XV ended, like every past term's:
+    # the XV's hemicycle and groups read the open ones (closing them all
+    # emptied both). A re-election opens a separate XVI mandate.
     await session.refresh(mandate)
     await session.refresh(membership)
-    assert mandate.end_date == date(2026, 12, 22)
-    assert membership.end_date == date(2026, 12, 22)
+    assert mandate.end_date is None
+    assert membership.end_date is None
 
 
 async def test_each_legislature_keeps_its_own_expediente(session: AsyncSession) -> None:

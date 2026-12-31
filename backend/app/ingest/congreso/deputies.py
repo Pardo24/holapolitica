@@ -135,7 +135,10 @@ class DeputyImporter:
         seen_mandate_ids: set[int],
     ) -> ImportStats:
         person, person_created = await self._get_or_create_person(parsed)
-        group, group_created = self._get_or_create_group(parsed, groups_by_slug)
+        group: ParliamentaryGroup | None = None
+        group_created = False
+        if parsed.group_slug is not None:
+            group, group_created = self._get_or_create_group(parsed, groups_by_slug)
         if person_created or group_created:
             # Flush so the new rows have ids that downstream queries can use.
             await self.session.flush()
@@ -145,8 +148,10 @@ class DeputyImporter:
             await self.session.flush()
         seen_mandate_ids.add(mandate.id)
 
-        membership_created, membership_closed = await self._reconcile_membership(
-            parsed, mandate, group
+        membership_created, membership_closed = (
+            await self._reconcile_membership(parsed, mandate, group)
+            if group is not None
+            else (False, False)
         )
 
         return ImportStats(
@@ -228,6 +233,7 @@ class DeputyImporter:
         parsed: ParsedDeputy,
         groups_by_slug: dict[str, ParliamentaryGroup],
     ) -> tuple[ParliamentaryGroup, bool]:
+        assert parsed.group_slug is not None and parsed.group_name_long is not None
         existing = groups_by_slug.get(parsed.group_slug)
         if existing is not None:
             return existing, False
@@ -283,8 +289,10 @@ class DeputyImporter:
         )
         memberships = list(result.scalars())
 
+        # A group without a joining day: the day the seat was taken.
+        since = parsed.group_membership_start_date or parsed.mandate_start_date
         for m in memberships:
-            if m.group_id == group.id and m.start_date == parsed.group_membership_start_date:
+            if m.group_id == group.id and m.start_date == since:
                 # Already recorded; keep open.
                 if m.end_date is not None:
                     m.end_date = None
@@ -294,13 +302,13 @@ class DeputyImporter:
         closed = False
         for m in memberships:
             if m.end_date is None and m.group_id != group.id:
-                m.end_date = _previous_day(parsed.group_membership_start_date)
+                m.end_date = _previous_day(since)
                 closed = True
 
         new_membership = GroupMembership(
             mandate_id=mandate.id,
             group_id=group.id,
-            start_date=parsed.group_membership_start_date,
+            start_date=since,
             end_date=None,
         )
         self.session.add(new_membership)

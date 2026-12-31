@@ -127,3 +127,29 @@ async def post_llm(
         response.raise_for_status()
         return response
     raise RuntimeError("unreachable")  # the loop always returns or raises
+
+
+def message_text(payload: Any) -> str:
+    """The answer text of an OpenAI-style chat completion, without reasoning.
+
+    Mistral's reasoning models (``mistral-large-latest`` since late 2026)
+    return ``message.content`` as a list of chunks, ``[{"type": "thinking",
+    ...}, {"type": "text", "text": "..."}]``, instead of a string. Calling
+    ``str()`` on that list stored the model's private reasoning as the
+    Catalan summary of 16 laws and 13 votes, and broke every JSON answer
+    that a reasoning chunk preceded. Only the ``text`` chunks are the answer.
+    """
+    content = payload["choices"][0]["message"]["content"]
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for chunk in content:
+            if isinstance(chunk, str):
+                parts.append(chunk)
+            elif isinstance(chunk, dict) and chunk.get("type") == "text":
+                parts.append(str(chunk.get("text") or ""))
+        return "".join(parts)
+    return str(content)

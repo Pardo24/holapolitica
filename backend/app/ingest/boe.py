@@ -219,14 +219,16 @@ def _title_similarity(a: str, b: str) -> float:
     return len(sa & sb) / len(sa | sb)
 
 
-def _build_query_string(stem: str) -> str:
+def _build_query_string(stem: str, *, phrase: bool = True) -> str:
     """Build the Elasticsearch ``query_string`` body the BOE API expects.
 
     The endpoint accepts the query as a JSON-encoded
     ``{"query": {"query_string": {"query": "<lucene>"}}}`` payload
     passed through the ``query`` URL parameter. ``titulo:`` is the
-    lucene field for the entry's title; we quote the stem so spaces
-    are matched as a phrase rather than as OR'd terms.
+    lucene field for the entry's title. ``phrase=True`` quotes the stem
+    so spaces are matched as a phrase; ``phrase=False`` asks for every
+    content word instead, in any order, for a title that Parliament
+    reworded on the way.
 
     The stem is sanitised — colons, quotes and lucene-significant
     characters are dropped — so we never produce a request that the
@@ -236,97 +238,131 @@ def _build_query_string(stem: str) -> str:
     cleaned = " ".join(cleaned.split())
     if not cleaned:
         return ""
-    payload = {"query": {"query_string": {"query": f'titulo:"{cleaned}"'}}}
+    if phrase:
+        query = f'titulo:"{cleaned}"'
+    else:
+        words = _normalize_words(cleaned)[:7]
+        if len(words) < 2:
+            return ""
+        query = "titulo:(" + " AND ".join(words) + ")"
+    payload = {"query": {"query_string": {"query": query}}}
     return json.dumps(payload, ensure_ascii=False)
 
 
-async def search_boe_for_initiative(
-    initiative: Initiative, *, timeout: float = 30.0
-) -> BoeMatch | None:
-    """Best-effort lookup for one initiative. Never raises."""
-    if initiative.type not in PUBLISHABLE_TYPES:
-        return None
-    # Whether it was approved is the caller's call: the imported status
-    # is unreliable (enrich_initiatives_with_boe reads the votes instead).
-    raw_title = initiative.title_ca or initiative.title_original
-    if not raw_title:
-        return None
-    stem = _strip_prefix(raw_title)
-    if len(stem) < 8:
-        return None
-    query = _build_query_string(stem)
-    if not query:
-        return None
+# "Ley Orgánica 1/2024, de 10 de junio, " — the part of a law's BOE title
+# that the bill never had. Cut before comparing titles.
+_LAW_HEAD_RE = re.compile(
+    r"^ley(?: org[áa]nica)?\s+\d+/\d{4},\s+de\s+\d{1,2}\s+de\s+\w+,?\s*",
+    re.IGNORECASE,
+)
 
-    params: dict[str, Any] = {"query": query, "limit": 5}
-    # Date window: laws typically clear within 24 months of being
-    # filed. The BOE API accepts AAAAMMDD dates via ``from`` / ``to``.
-    if initiative.submitted_at is not None:
-        date_from = initiative.submitted_at
-        date_to = initiative.submitted_at + timedelta(days=730)
-        params["from"] = date_from.strftime("%Y%m%d")
-        params["to"] = date_to.strftime("%Y%m%d")
+# BOE ``rango`` codes a bill can become: Ley and Ley Orgánica.
+LAW_RANK_CODES = frozenset({"1300", "1290"})
 
-    headers = {
-        "User-Agent": USER_AGENT,
-        "Accept": "application/json",
-    }
-    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
-        try:
-            resp = await client.get(BOE_API_URL, params=params)
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
-            log.warning("boe.search.failed", initiative_id=initiative.id, error=str(e))
-            return None
 
+def _law_title_tail(title: str) -> str:
+    return _LAW_HEAD_RE.sub("", title.strip()).rstrip(". ").strip()
+
+
+async def _boe_search(
+    client: httpx.AsyncClient, query: str, initiative_id: int
+) -> list[dict[str, Any]]:
     try:
+        resp = await client.get(BOE_API_URL, params={"query": query, "limit": 10})
+        resp.raise_for_status()
         payload = resp.json()
-    except ValueError:
-        log.warning("boe.search.bad_json", initiative_id=initiative.id)
-        return None
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("boe.search.failed", initiative_id=initiative_id, error=str(e))
+        return []
+    items = payload.get("data") if isinstance(payload, dict) else None
+    return [it for it in items if isinstance(it, dict)] if isinstance(items, list) else []
 
-    items = payload.get("data") or []
-    if not isinstance(items, list) or not items:
-        return None
 
+def _best_law_hit(
+    stem: str, items: list[dict[str, Any]], *, not_before: date | None
+) -> tuple[BoeMatch | None, float]:
     best: BoeMatch | None = None
     best_score = 0.0
     for it in items:
-        if not isinstance(it, dict):
-            continue
         # Hard filter: the Congress of Deputies only passes STATE laws.
         # The BOE indexes regional norms (Catalan, Basque, Andalusian
         # parliaments) under ``ambito.codigo == "2"``; matching one of
-        # those to a state-level initiative is by definition wrong.
-        # Pulled from a real false positive on the first 0.40 run
+        # those to a state-level initiative is by definition wrong
         # ("Proyecto de Ley de Movilidad Sostenible" → Basque Country
-        # Mobility Law).
+        # Mobility Law, on the first run).
         ambito = it.get("ambito") or {}
         if isinstance(ambito, dict) and ambito.get("codigo") not in (None, "1"):
+            continue
+        # A bill becomes a Ley or a Ley Orgánica, never an order or a
+        # Junta Electoral instruction that happens to share the words.
+        rango = it.get("rango") or {}
+        if isinstance(rango, dict) and rango.get("codigo") not in (None, *LAW_RANK_CODES):
             continue
         boe_id = it.get("identificador")
         title = it.get("titulo")
         url = it.get("url_html_consolidada")
         if not boe_id or not title or not url:
             continue
-        score = _title_similarity(stem, title)
+        published = _parse_yyyymmdd(it.get("fecha_publicacion"))
+        # Published before the bill was even filed: an older law with the
+        # same name ("de movilidad sostenible" of 2011).
+        if not_before is not None and published is not None and published < not_before:
+            continue
+        score = _title_similarity(stem, _law_title_tail(str(title)))
         if score > best_score:
             best_score = score
             best = BoeMatch(
                 boe_id=str(boe_id),
                 title=str(title),
-                publication_date=_parse_yyyymmdd(it.get("fecha_publicacion")),
+                publication_date=published,
                 entry_in_force=_parse_yyyymmdd(it.get("fecha_vigencia")),
                 url=str(url),
             )
+    return best, best_score
+
+
+async def search_boe_for_initiative(
+    initiative: Initiative, *, timeout: float = 30.0
+) -> BoeMatch | None:
+    """Best-effort lookup for one bill in the consolidated legislation. Never raises.
+
+    Searches with the Spanish title the bill was filed under: the BOE
+    title repeats it after "Ley N/YYYY, de D de mes,". Until Dec 2026
+    this read ``title_ca`` first (a Catalan translation the BOE never
+    matches) and sent a ``from``/``to`` window, which the API applies to
+    the entry's last *update* and so emptied most results: 35 of 49 laws
+    passed in the XV, the amnesty and parity laws among them, showed as
+    unpublished. The date guard now runs here, on the publication date.
+    """
+    if initiative.type not in PUBLISHABLE_TYPES:
+        return None
+    # Whether it was approved is the caller's call: the imported status
+    # is unreliable (enrich_initiatives_with_boe reads the votes instead).
+    raw_title = initiative.title_original or initiative.title_es
+    if not raw_title:
+        return None
+    stem = _strip_prefix(raw_title)
+    if len(stem) < 8:
+        return None
+
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
+        best: BoeMatch | None = None
+        best_score = 0.0
+        for phrase in (True, False):
+            query = _build_query_string(stem, phrase=phrase)
+            if not query:
+                continue
+            items = await _boe_search(client, query, initiative.id)
+            best, best_score = _best_law_hit(stem, items, not_before=initiative.submitted_at)
+            if best is not None and best_score >= 0.40:
+                break
 
     # 0.40 threshold — calibrated after the first prod run (9/26
     # matched at 0.45). Lowering to 0.40 with the stop-word filter
     # active makes the score more meaningful (we're comparing
     # content tokens, not legalese) and pulls in a handful of
-    # genuine matches that were sitting just below the old bar. The
-    # date-window filter remains as the hard guardrail against
-    # cross-year false positives.
+    # genuine matches that were sitting just below the old bar.
     if best is None or best_score < 0.40:
         return None
     return best
@@ -600,6 +636,76 @@ async def _match_rdl(boe: BoeClient, initiative: Initiative) -> BoeMatch | None:
     )
 
 
+_RESOLUTION_DATE_RE = re.compile(r"resoluci[óo]n de (\d{1,2}) de (\w+) de (\d{4})", re.IGNORECASE)
+
+
+def _as_entries(value: Any) -> list[dict[str, Any]]:
+    """The API gives one reference as an object and several as a list."""
+    out: list[dict[str, Any]] = []
+    for item in _as_list(value):
+        if isinstance(item, dict):
+            out.append(item)
+    return out
+
+
+def parse_validation_outcome(payload: Any) -> tuple[str, date | None] | None:
+    """A decree-law's fate in Congress from its BOE analysis, or None.
+
+    Congress's decision on a decree-law is published as a resolution of
+    the Congress and recorded among the decree's later references:
+
+    * ``SE PUBLICA Acuerdo de convalidación, por Resolución de 22 de
+      diciembre de 2026`` → convalidated;
+    * ``SE DEROGA, por Resolución de 2 de octubre de 2026`` (or an
+      ``Acuerdo de derogación``) → repealed. A repeal by a later decree
+      ("por Real Decreto-ley 49/2026") is not Congress's and is ignored.
+    """
+    data = payload.get("data") if isinstance(payload, dict) else None
+    found: tuple[str, date | None] | None = None
+    for block in _as_list(data):
+        if not isinstance(block, dict):
+            continue
+        refs = block.get("referencias") or {}
+        if not isinstance(refs, dict):
+            continue
+        for group in _as_entries(refs.get("posteriores")):
+            for ref in _as_entries(group.get("posterior")):
+                relation = ref.get("relacion") or {}
+                label = str(relation.get("texto") or "") if isinstance(relation, dict) else ""
+                text = str(ref.get("texto") or "")
+                low_label, low_text = label.lower(), text.lower()
+                by_congress = "resoluci" in low_text
+                if "convalidaci" in low_label:
+                    outcome = "convalidated"
+                elif "derogaci" in low_label or (
+                    "deroga" in low_label and by_congress and "real decreto" not in low_text
+                ):
+                    outcome = "repealed"
+                else:
+                    continue
+                on: date | None = None
+                m = _RESOLUTION_DATE_RE.search(text)
+                if m and m.group(2).lower() in _MONTHS:
+                    try:
+                        on = date(int(m.group(3)), _MONTHS[m.group(2).lower()], int(m.group(1)))
+                    except ValueError:
+                        on = None
+                found = (outcome, on)
+                if outcome == "repealed":
+                    return found
+    return found
+
+
+async def fetch_validation_outcome(boe: BoeClient, boe_id: str) -> tuple[str, date | None] | None:
+    resp = await boe.get(f"{BOE_API_URL}/id/{boe_id}/analisis", accept="application/json")
+    if resp.status_code != 200:
+        return None
+    try:
+        return parse_validation_outcome(resp.json())
+    except ValueError:
+        return None
+
+
 async def enrich_initiatives_with_boe(session: AsyncSession) -> dict[str, int]:
     """Match approved publishable initiatives to their BOE entries.
 
@@ -685,11 +791,79 @@ async def enrich_initiatives_with_boe(session: AsyncSession) -> dict[str, int]:
             initiative.boe_entry_in_force = initiative.boe_entry_in_force or doc.entry_in_force
             detailed += 1
 
+        # A decree-law's fate in Congress, once: its convalidation or
+        # repeal as the BOE records it. Covers the Diputación Permanente.
+        outcomes = 0
+        pending_decrees = (
+            (
+                await session.execute(
+                    select(Initiative).where(
+                        Initiative.type == InitiativeType.REAL_DECRETO_LEY,
+                        Initiative.boe_id.is_not(None),
+                        Initiative.boe_id != "",
+                        Initiative.validation_outcome.is_(None),
+                        # Congress decides within 30 days; a year covers a
+                        # dissolution. Older ones are settled by their votes.
+                        or_(
+                            Initiative.boe_published_on.is_(None),
+                            Initiative.boe_published_on >= date.today() - timedelta(days=400),
+                        ),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for initiative in pending_decrees:
+            assert initiative.boe_id is not None
+            try:
+                outcome = await fetch_validation_outcome(boe, initiative.boe_id)
+            except Exception as e:
+                log.warning("boe.outcome.failed", initiative_id=initiative.id, error=str(e))
+                continue
+            if outcome is None:
+                continue
+            initiative.validation_outcome, initiative.validation_on = outcome
+            outcomes += 1
+
+    # A law published before its bill was filed is another law: the one
+    # the bill amends, whose title it quotes. Two such matches came from
+    # the old search (a 2020 and a 2022 law on 2024-25 bills); unlink them
+    # so the next run looks again.
+    dropped = 0
+    for initiative in (
+        (
+            await session.execute(
+                select(Initiative).where(
+                    Initiative.type != InitiativeType.REAL_DECRETO_LEY,
+                    Initiative.boe_published_on.is_not(None),
+                    Initiative.submitted_at.is_not(None),
+                    Initiative.boe_published_on < Initiative.submitted_at,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    ):
+        log.warning("boe.match.dropped", initiative_id=initiative.id, boe_id=initiative.boe_id)
+        initiative.boe_id = None
+        initiative.boe_url = None
+        initiative.boe_title = None
+        initiative.boe_published_on = None
+        initiative.boe_entry_in_force = None
+        dropped += 1
+
     await session.commit()
-    log.info(
-        "boe.enriched", matched=matched, skipped=skipped, attempted=len(rows), detailed=detailed
-    )
-    return {"matched": matched, "skipped": skipped, "attempted": len(rows), "detailed": detailed}
+    stats = {
+        "matched": matched,
+        "skipped": skipped,
+        "attempted": len(rows),
+        "detailed": detailed,
+        "outcomes": outcomes,
+        "dropped": dropped,
+    }
+    log.info("boe.enriched", **stats)
+    return stats
 
 
 def _apply_match(initiative: Initiative, hit: BoeMatch) -> None:
@@ -702,6 +876,6 @@ def _apply_match(initiative: Initiative, hit: BoeMatch) -> None:
         "boe.matched",
         initiative_id=initiative.id,
         boe_id=hit.boe_id,
-        initiative_title=(initiative.title_ca or initiative.title_original)[:100],
+        initiative_title=(initiative.title_original or "")[:100],
         boe_title=hit.title[:100],
     )

@@ -70,6 +70,10 @@ class LegislatureRead(BaseModel):
     start_date: date
     end_date: date | None = None
     status: LegislatureStatus
+    # Plenary votes recorded so far. A legislature just constituted has
+    # none for weeks (XVI: 23 Dec 2026 to its first plenary in January);
+    # the site shows the previous one's record meanwhile.
+    vote_count: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +264,8 @@ class InitiativeRead(BaseModel):
     boe_entry_in_force: date | None = None
     boe_title: str | None = None
     boe_published_on: date | None = None
+    validation_outcome: str | None = None
+    validation_on: date | None = None
 
 
 class StageGroup(BaseModel):

@@ -613,7 +613,15 @@ async def backfill_legislature_xv(
     """
     async with AsyncSessionLocal() as session:
         chamber = await _get_congreso_chamber(session)
-        legislature = await _get_active_legislature(session, chamber)
+        # The XV by number: since 23 Dec 2026 the active one is the XVI, and
+        # the XV's sittings must not be filed under it.
+        legislature = (
+            await session.execute(
+                select(Legislature).where(
+                    Legislature.chamber_id == chamber.id, Legislature.number == "XV"
+                )
+            )
+        ).scalar_one()
         log.info(
             "bootstrap.backfill.starting",
             chamber=chamber.slug,
@@ -628,6 +636,53 @@ async def backfill_legislature_xv(
             only_first_n=only_first_n,
             skip_already_imported=not refresh,
         )
+
+
+async def catch_up_vote_days(*, recent_days: int = 120) -> list[BackfillStats]:
+    """Import every plenary-vote day the portal lists and the DB lacks.
+
+    The 4-hourly job reads only the portal's latest sitting, so a sitting
+    it never saw as "latest" is lost: the XV's last one (2 Oct 2026, a
+    decree-law repealed) was missing for three months. This compares the
+    portal's whole calendar with the DB, for the active legislature and
+    for any that concluded in the last ``recent_days`` (its final sittings
+    can still be missing). One portlet request per legislature when
+    nothing is missing.
+    """
+    from datetime import timedelta
+
+    out: list[BackfillStats] = []
+    async with AsyncSessionLocal() as session:
+        chamber = await _get_congreso_chamber(session)
+        cutoff = date.today() - timedelta(days=recent_days)
+        legislatures = list(
+            (
+                await session.execute(
+                    select(Legislature)
+                    .where(Legislature.chamber_id == chamber.id)
+                    .where((Legislature.end_date.is_(None)) | (Legislature.end_date >= cutoff))
+                    .order_by(Legislature.start_date.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for legislature in legislatures:
+            stats = await backfill_legislature(
+                db_session=session,
+                chamber=chamber,
+                legislature=legislature,
+                legislature_id=legislature.number,
+                skip_already_imported=True,
+            )
+            log.info(
+                "bootstrap.votes.catch_up",
+                legislature=legislature.number,
+                imported=stats.sessions_imported_now,
+                failed=stats.sessions_failed,
+            )
+            out.append(stats)
+    return out
 
 
 async def refresh_votes_xv() -> BackfillStats:

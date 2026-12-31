@@ -85,6 +85,12 @@ def _vote_stage(title: str | None) -> str:
       sends it back, which ends it.
     """
     t = (title or "").strip().lower()
+    if t.startswith("avocación"):
+        # The plenary claims the final say on a bill its committee would
+        # otherwise pass alone: a step of the procedure, approved almost
+        # unanimously, never the law itself. Read as "approved" it listed
+        # 11 unfinished bills as passed laws on /seguiment (Dec 2026).
+        return "procedural"
     if t.startswith("toma en consideración"):
         return "taking"
     if t.startswith("debate de totalidad") or t.startswith("debates de totalidad"):
@@ -110,6 +116,8 @@ def _initiative_verdict(stage: str, result: str | None) -> str | None:
         if result == "approved":
             return "rejected"
     if stage == "taking" and result == "approved":
+        return None
+    if stage == "procedural":
         return None
     return result
 
@@ -816,8 +824,7 @@ async def _load_latest_vote(
                 Vote.description,
                 Vote.subgroup_title,
                 Vote.subgroup_text,
-            )
-            .where(Vote.initiative_id.in_(initiative_ids))
+            ).where(Vote.initiative_id.in_(initiative_ids))
             # Every vote of a sitting carries the same noon timestamp, so the
             # order within the day is the session's own: sequence, then id.
             # Ordering by the date alone picked an arbitrary vote of the day,
@@ -840,6 +847,13 @@ async def _load_latest_vote(
         # law: its result says nothing about how the law ended. Skip them,
         # unless they are all the law has (then the latest one stands).
         if vote_stage(row[3], row[10], row[11], row[12]) == "amendment":
+            continue
+        # Nor are the plenary claiming a bill (avocación) or a decree-law
+        # being sent on as a bill (tramitación como proyecto de ley): the
+        # second one's result was read as the decree's convalidation.
+        if _vote_stage(row[3]) == "procedural" or (
+            vote_stage(row[3], row[10], row[11], row[12]) == "as_bill"
+        ):
             continue
         chosen[initiative_id] = row
     for initiative_id, row in newest_any.items():
@@ -962,7 +976,7 @@ async def _load_group_stances(
 
 
 # What Congress approves, and what happens to it after (the /seguiment page).
-_LAW_TYPES = (InitiativeType.PROYECTO_LEY, InitiativeType.PROPOSICION_LEY)
+_BILL_TYPES = (InitiativeType.PROYECTO_LEY, InitiativeType.PROPOSICION_LEY)
 
 
 @router.get("/tracker", response_model=dict)
@@ -972,25 +986,25 @@ async def tracker(
     ),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
-    """Every law Congress approved and every decree-law it voted on, with
+    """Every law Congress approved and every decree-law it decided on, with
     what happened next.
 
-    Laws (government bills and law proposals): approved by the
-    verdict of their votes, then whether the BOE published them (title,
-    number and day) and when they enter into force. Decree-laws: they are in
-    force from their publication; Congress then convalidates them (they
-    stay), repeals them (they lapse) or has not voted yet. Facts only, from
-    the votes and the BOE: no judgement on any of them.
+    Laws (government bills and law proposals): approved when Congress
+    passed the text itself (the dictamen, the whole-text vote, or its
+    vote on the Senate's changes), or when the BOE published them; then
+    whether the BOE published them (title, number and day) and when they
+    enter into force. The tally shown is that decisive vote, never the
+    last amendment of the day. Decree-laws: in force from their
+    publication; Congress then convalidates them (they stay) or repeals
+    them (they lapse), by its own vote or, while dissolved, through the
+    Diputación Permanente as the BOE records it. Facts only, from the
+    votes and the BOE: no judgement on any of them.
+
+    Omitted, the legislature is the newest one with any vote: a chamber
+    just constituted has none, and an empty page told readers nothing.
     """
     if legislature_id is None:
-        legislature_id = (
-            await session.execute(
-                select(Legislature.id)
-                .where(Legislature.status == "active")
-                .order_by(Legislature.start_date.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none() or 1
+        legislature_id = await _newest_legislature_with_votes(session)
     leg_id = legislature_id
 
     async def factory() -> dict[str, object]:
@@ -999,16 +1013,48 @@ async def tracker(
                 await session.execute(
                     select(Initiative).where(
                         Initiative.legislature_id == leg_id,
-                        Initiative.type.in_((*_LAW_TYPES, InitiativeType.REAL_DECRETO_LEY)),
+                        Initiative.type.in_((*_BILL_TYPES, InitiativeType.REAL_DECRETO_LEY)),
                     )
                 )
             )
             .scalars()
             .all()
         )
-        latest = await _load_latest_vote(session, [i.id for i in rows])
+        votes = (
+            await session.execute(
+                select(
+                    Vote.initiative_id,
+                    Vote.title,
+                    Vote.description,
+                    Vote.subgroup_title,
+                    Vote.subgroup_text,
+                    Vote.result,
+                    Vote.voted_at,
+                    Vote.ayes,
+                    Vote.noes,
+                    Vote.abstentions,
+                    Vote.approved_by_assent,
+                )
+                .where(Vote.initiative_id.in_([i.id for i in rows]))
+                .order_by(*latest_first())
+            )
+        ).all()
+        by_initiative: dict[int, list[Any]] = {}
+        for v in votes:
+            by_initiative.setdefault(int(v.initiative_id), []).append(v)
 
-        def card(i: Initiative, vote: dict[str, Any]) -> dict[str, object]:
+        def first(vs: list[Any], stages: tuple[str, ...]) -> Any:
+            for v in vs:
+                if vote_stage(v.title, v.description, v.subgroup_title, v.subgroup_text) in stages:
+                    return v
+            return None
+
+        def passed(v: Any) -> bool:
+            return v is not None and (str(v.result) == "approved" or bool(v.approved_by_assent))
+
+        def card(
+            i: Initiative, tally: Any, at: Any, verdict: str | None, source: str | None
+        ) -> dict[str, object]:
             return {
                 "id": i.id,
                 "type": str(i.type),
@@ -1016,34 +1062,62 @@ async def tracker(
                 "title_original": i.title_original,
                 "plain_title_ca": i.plain_title_ca,
                 "plain_title_es": i.plain_title_es,
-                "voted_at": vote.get("voted_at"),
-                "verdict": vote.get("verdict"),
-                "ayes": vote.get("ayes"),
-                "noes": vote.get("noes"),
-                "abstentions": vote.get("abstentions"),
-                "approved_by_assent": vote.get("approved_by_assent"),
+                "voted_at": at.isoformat() if at is not None else None,
+                "verdict": verdict,
+                # "vote" = a plenary vote we hold; "boe" = the resolution
+                # published in the BOE (the Diputación Permanente's ones).
+                "verdict_source": source,
+                "ayes": tally.ayes if tally is not None else None,
+                "noes": tally.noes if tally is not None else None,
+                "abstentions": tally.abstentions if tally is not None else None,
+                "approved_by_assent": tally.approved_by_assent if tally is not None else None,
                 "boe_id": i.boe_id or None,
                 "boe_url": i.boe_url,
                 "boe_title": i.boe_title,
                 "boe_published_on": i.boe_published_on.isoformat() if i.boe_published_on else None,
-                "boe_entry_in_force": i.boe_entry_in_force.isoformat()
-                if i.boe_entry_in_force
-                else None,
+                "boe_entry_in_force": (
+                    i.boe_entry_in_force.isoformat() if i.boe_entry_in_force else None
+                ),
             }
 
         laws: list[dict[str, object]] = []
         decrees: list[dict[str, object]] = []
         for i in rows:
-            vote = latest.get(i.id) or {}
+            vs = by_initiative.get(i.id, [])
             if i.type == InitiativeType.REAL_DECRETO_LEY:
-                # Only those Congress has had before it: a vote, or a BOE entry.
-                if vote or i.boe_id:
-                    decrees.append(card(i, vote))
-            elif vote.get("verdict") == "approved" or i.status == InitiativeStatus.APPROVED:
-                laws.append(card(i, vote))
+                validation = first(vs, ("validation",))
+                if validation is not None:
+                    raw = str(validation.result)
+                    verdict = raw if raw in ("approved", "rejected") else None
+                    decrees.append(card(i, validation, validation.voted_at, verdict, "vote"))
+                elif i.validation_outcome is not None:
+                    verdict = "approved" if i.validation_outcome == "convalidated" else "rejected"
+                    decrees.append(card(i, None, i.validation_on, verdict, "boe"))
+                elif i.boe_id:
+                    decrees.append(card(i, None, None, None, None))
+                continue
+            # The text itself: the whole-text vote of an organic law comes
+            # after its dictamen, so the newest of the two decides.
+            decisive = first(vs, ("whole", "final"))
+            senate = first(vs, ("senate_amendment",))
+            if not (passed(decisive) or senate is not None or i.boe_id):
+                continue
+            last_step = senate if senate is not None else decisive
+            laws.append(
+                card(
+                    i,
+                    decisive if passed(decisive) else None,
+                    last_step.voted_at if last_step is not None else None,
+                    "approved",
+                    "vote" if last_step is not None else "boe",
+                )
+            )
 
         def newest_first(c: dict[str, object]) -> tuple[str, str]:
-            return (str(c["voted_at"] or ""), str(c["boe_published_on"] or ""))
+            return (
+                str(c["voted_at"] or c["boe_published_on"] or ""),
+                str(c["boe_published_on"] or ""),
+            )
 
         laws.sort(key=newest_first, reverse=True)
         decrees.sort(key=newest_first, reverse=True)
@@ -1064,7 +1138,30 @@ async def tracker(
         }
 
     # Under the lists' prefix, so the ingest jobs clear it with them.
-    return await cached(f"initiatives:list:tracker:v1:{leg_id}", 1800, factory)
+    return await cached(f"initiatives:list:tracker:v2:{leg_id}", 1800, factory)
+
+
+async def _newest_legislature_with_votes(session: AsyncSession) -> int:
+    """The newest legislature that has held a vote, else the newest one."""
+    from app.models import Session as SittingSession
+
+    with_votes = (
+        await session.execute(
+            select(SittingSession.legislature_id)
+            .join(Legislature, Legislature.id == SittingSession.legislature_id)
+            .join(Vote, Vote.session_id == SittingSession.id)
+            .order_by(Legislature.start_date.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if with_votes is not None:
+        return int(with_votes)
+    newest = (
+        await session.execute(
+            select(Legislature.id).order_by(Legislature.start_date.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+    return int(newest or 1)
 
 
 @router.get("/profiles", response_model=list[dict[str, object]])

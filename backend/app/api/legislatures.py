@@ -6,7 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.groups import _AGE_BUCKETS, _GENDER_KEYS, _age_bucket_for
@@ -15,7 +15,15 @@ from app.ingest.congreso.hemicycle import (
     HEMICYCLE_IMAGE_HEIGHT,
     HEMICYCLE_IMAGE_WIDTH,
 )
-from app.models import GroupMembership, Legislature, Mandate, ParliamentaryGroup, Person
+from app.models import (
+    GroupMembership,
+    Legislature,
+    Mandate,
+    ParliamentaryGroup,
+    Person,
+    Vote,
+)
+from app.models import Session as SittingSession
 from app.schemas import LegislatureRead
 from app.services.cache import cached
 
@@ -64,14 +72,30 @@ class HemicycleLayout(BaseModel):
 async def list_legislatures(
     chamber_id: int | None = Query(None, description="Filter by chamber"),
     session: AsyncSession = Depends(get_session),
-) -> list[Legislature]:
-    """List legislatures, optionally filtered by chamber."""
+) -> list[LegislatureRead]:
+    """List legislatures, newest first, each with its number of votes."""
     stmt = select(Legislature)
     if chamber_id is not None:
         stmt = stmt.where(Legislature.chamber_id == chamber_id)
     stmt = stmt.order_by(Legislature.start_date.desc())
-    result = await session.execute(stmt)
-    return list(result.scalars().all())
+    legislatures = list((await session.execute(stmt)).scalars().all())
+    counts = dict(
+        (
+            await session.execute(
+                select(SittingSession.legislature_id, func.count(Vote.id))
+                .join(Vote, Vote.session_id == SittingSession.id)
+                .group_by(SittingSession.legislature_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    out: list[LegislatureRead] = []
+    for leg in legislatures:
+        item = LegislatureRead.model_validate(leg)
+        item.vote_count = int(counts.get(leg.id, 0))
+        out.append(item)
+    return out
 
 
 @router.get("/{legislature_id}", response_model=LegislatureRead)

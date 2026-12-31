@@ -42,10 +42,13 @@ class ParsedDeputy:
     constituency: str | None
     electoral_list_party: str | None
     mandate_start_date: date
-    group_name_long: str
-    group_name_short: str
-    group_slug: str
-    group_membership_start_date: date
+    # None until the groups of a new legislature are constituted: the
+    # roster lists the 350 deputies from the constitutive sitting, and
+    # their group only some days later (XVI: 23 Dec 2026 onwards).
+    group_name_long: str | None
+    group_name_short: str | None
+    group_slug: str | None
+    group_membership_start_date: date | None
 
 
 def parse_dmy_date(value: str) -> date:
@@ -216,18 +219,23 @@ def parse_active_deputy(record: dict[str, str]) -> ParsedDeputy:
     """Normalize a single record from the active deputies JSON dataset.
 
     Raises :class:`KeyError` if a required field is missing, or
-    :class:`ValueError` if a date does not match the expected format.
+    :class:`ValueError` if a date does not match the expected format. The
+    group is optional: a new legislature's roster has none for its first
+    days, and a deputy without one is still a deputy.
     """
-    long_group = record["GRUPOPARLAMENTARIO"].strip()
+    long_group = (record.get("GRUPOPARLAMENTARIO") or "").strip() or None
+    group_since = (record.get("FECHAALTAENGRUPOPARLAMENTARIO") or "").strip()
     return ParsedDeputy(
         name=parse_person_name(record["NOMBRE"]),
         constituency=(record.get("CIRCUNSCRIPCION") or "").strip() or None,
         electoral_list_party=(record.get("FORMACIONELECTORAL") or "").strip() or None,
         mandate_start_date=parse_dmy_date(record["FECHACONDICIONPLENA"]),
         group_name_long=long_group,
-        group_name_short=parliamentary_group_short_name(long_group),
-        group_slug=parliamentary_group_slug(long_group),
-        group_membership_start_date=parse_dmy_date(record["FECHAALTAENGRUPOPARLAMENTARIO"]),
+        group_name_short=parliamentary_group_short_name(long_group) if long_group else None,
+        group_slug=parliamentary_group_slug(long_group) if long_group else None,
+        group_membership_start_date=(
+            parse_dmy_date(group_since) if long_group and group_since else None
+        ),
     )
 
 

@@ -885,7 +885,7 @@ async def _call_llm_for_text(settings: Settings, *, system: str, user: str) -> s
     """
     import httpx
 
-    from app.services.llm_http import post_llm
+    from app.services.llm_http import message_text, post_llm
 
     if settings.llm_provider == "anthropic":
         if not settings.anthropic_api_key:
@@ -946,7 +946,7 @@ async def _call_llm_for_text(settings: Settings, *, system: str, user: str) -> s
             headers=headers,
             min_interval_s=settings.llm_min_interval_s,
         )
-    return str(r.json()["choices"][0]["message"]["content"])
+    return message_text(r.json())
 
 
 def _fold(text: str) -> str:

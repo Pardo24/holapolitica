@@ -343,7 +343,7 @@ async def _call_json(
     """One JSON-mode completion. Long input, so a longer timeout than usual."""
     import httpx
 
-    from app.services.llm_http import post_llm
+    from app.services.llm_http import message_text, post_llm
 
     if settings.llm_provider != "mistral":
         # Other providers have no JSON mode wired here; the plain-text
@@ -375,4 +375,4 @@ async def _call_json(
             headers=headers,
             min_interval_s=settings.llm_min_interval_s,
         )
-    return str(r.json()["choices"][0]["message"]["content"])
+    return message_text(r.json())

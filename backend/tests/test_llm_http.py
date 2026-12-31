@@ -88,3 +88,21 @@ async def test_calls_are_spaced_by_min_interval(sleeps: list[float]) -> None:
     # The first call has nothing to wait for; the second waits out the gap.
     assert len(sleeps) == 1
     assert 1.0 < sleeps[0] <= 1.5
+
+
+def test_message_text_drops_reasoning_chunks() -> None:
+    """mistral-large returns its reasoning as a chunk before the answer;
+    str() of the list was stored as 29 Catalan summaries."""
+    from app.services.llm_http import message_text
+
+    def wrap(content: object) -> dict[str, object]:
+        return {"choices": [{"message": {"content": content}}]}
+
+    assert message_text(wrap("Hola")) == "Hola"
+    assert message_text(wrap(None)) == ""
+    chunks = [
+        {"type": "thinking", "thinking": [{"type": "text", "text": "The user wants..."}]},
+        {"type": "text", "text": "Modifica la normativa "},
+        {"type": "text", "text": "de pensions."},
+    ]
+    assert message_text(wrap(chunks)) == "Modifica la normativa de pensions."
