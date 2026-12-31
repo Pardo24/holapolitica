@@ -668,13 +668,20 @@ async def catch_up_vote_days(*, recent_days: int = 120) -> list[BackfillStats]:
             .all()
         )
         for legislature in legislatures:
-            stats = await backfill_legislature(
-                db_session=session,
-                chamber=chamber,
-                legislature=legislature,
-                legislature_id=legislature.number,
-                skip_already_imported=True,
-            )
+            # One term failing (portal down, an unknown numeral) must not
+            # stop the others: the XV's missing sitting is behind the XVI.
+            try:
+                stats = await backfill_legislature(
+                    db_session=session,
+                    chamber=chamber,
+                    legislature=legislature,
+                    legislature_id=legislature.number,
+                    skip_already_imported=True,
+                )
+            except Exception:
+                await session.rollback()
+                log.exception("bootstrap.votes.catch_up_failed", legislature=legislature.number)
+                continue
             log.info(
                 "bootstrap.votes.catch_up",
                 legislature=legislature.number,

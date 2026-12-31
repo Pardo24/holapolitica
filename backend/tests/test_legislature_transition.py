@@ -172,3 +172,14 @@ async def test_each_legislature_keeps_its_own_expediente(session: AsyncSession) 
     session.add(bill(xvi.id, "duplicate"))
     with pytest.raises(IntegrityError):
         await session.commit()
+
+
+def test_vote_backfill_numerals_cover_any_term() -> None:
+    """The votes portlet takes Roman numerals; a fixed X-XV table made the
+    catch-up job crash on the XVI (31 Dec 2026)."""
+    from app.ingest.congreso.backfill import legislature_to_int, legislature_to_roman
+
+    assert legislature_to_int("XVI") == 16
+    assert legislature_to_int("XIV") == 14
+    assert legislature_to_roman(16) == "XVI"
+    assert legislature_to_roman("XVII") == "XVII"

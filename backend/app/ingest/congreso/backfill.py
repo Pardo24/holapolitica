@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.ingest.congreso.client import CongresoClient
+from app.ingest.congreso.legislature_transition import int_to_roman, roman_to_int
 from app.ingest.congreso.votes import VoteImporter
 from app.models import Chamber, Legislature
 from app.models import Session as SessionRow
@@ -48,15 +49,7 @@ log = get_logger(__name__)
 
 
 # The portlet only exposes legislatures back to X (Roman). Numeric values are
-# silently ignored. ``XV`` is the current (active) legislature as of 2026.
-_LEGISLATURE_ROMAN: dict[int, str] = {
-    10: "X",
-    11: "XI",
-    12: "XII",
-    13: "XIII",
-    14: "XIV",
-    15: "XV",
-}
+# silently ignored.
 
 # Polite rate limit; the Congreso open-data servers are public and the
 # robots.txt does not restrict our paths but we keep an explicit gap between
@@ -158,14 +151,14 @@ def find_session_zip_in_html(html: str, *, legislature_int: int, target_date: da
 def legislature_to_int(roman_or_int: str | int) -> int:
     if isinstance(roman_or_int, int):
         return roman_or_int
-    inv = {v: k for k, v in _LEGISLATURE_ROMAN.items()}
-    return inv[roman_or_int]
+    # Any term, not a fixed table: the XVI (Dec 2026) broke the old one.
+    return roman_to_int(roman_or_int)
 
 
 def legislature_to_roman(roman_or_int: str | int) -> str:
     if isinstance(roman_or_int, str):
         return roman_or_int
-    return _LEGISLATURE_ROMAN[roman_or_int]
+    return int_to_roman(roman_or_int)
 
 
 async def _already_imported_dates(
