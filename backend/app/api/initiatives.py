@@ -798,8 +798,15 @@ _STANCES: tuple[VoteChoice, ...] = (VoteChoice.AYE, VoteChoice.NO, VoteChoice.AB
 async def _load_latest_vote(
     session: AsyncSession, initiative_ids: list[int]
 ) -> dict[int, dict[str, Any]]:
-    """Map each initiative id to its most recent linked vote: the tally AND
-    how each parliamentary group voted.
+    """Map each initiative id to the vote that decided it, else its most
+    recent linked vote: the tally AND how each parliamentary group voted.
+
+    A law's deciding vote is its vote on the whole text or on the committee
+    report. The Senate's amendments come back to Congress weeks later, one
+    vote each, and the last of those was shown as "the" vote of the law: a
+    171-175 under "approved" for a law passed 179-33 (Dec 2026). Without a
+    vote on the whole (a committee with full powers, older data) the
+    latest vote stands, as before.
 
     Two bulk queries for the whole page (the votes, then their records), so
     the laws list can show who voted what on every card without a request
@@ -836,11 +843,14 @@ async def _load_latest_vote(
     latest: dict[int, dict[str, Any]] = {}
     chosen: dict[int, Any] = {}
     newest_any: dict[int, Any] = {}
+    deciding: dict[int, Any] = {}
     for row in rows:
         initiative_id = row[1]
         if initiative_id is None:
             continue
         newest_any.setdefault(initiative_id, row)
+        if vote_stage(row[3], row[10], row[11], row[12]) in ("whole", "final"):
+            deciding.setdefault(initiative_id, row)
         if initiative_id in chosen:
             continue
         # A group's amendment is a vote on a change TO the law, not on the
@@ -858,6 +868,7 @@ async def _load_latest_vote(
         chosen[initiative_id] = row
     for initiative_id, row in newest_any.items():
         chosen.setdefault(initiative_id, row)
+    chosen.update(deciding)
     picked = list(chosen.values())
 
     for (
