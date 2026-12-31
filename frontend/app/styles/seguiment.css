@@ -178,6 +178,21 @@
   color: var(--paper-3);
 }
 
+/* "177 sí · 163 no" / "segons el BOE": a quiet footnote to the step. */
+.track-step__hint {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.track-step__hint::before {
+  content: '·';
+  margin-right: 6px;
+}
+
+.track-step[data-state='no'] .track-step__hint {
+  color: var(--paper-3);
+}
+
 .track-step__link {
   display: inline-flex;
   align-items: center;

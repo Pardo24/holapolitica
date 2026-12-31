@@ -3140,6 +3140,14 @@
     "step_repealed": "Repealed by Congress",
     "step_awaiting_vote": "Awaiting a vote in Congress",
     "source_note": "Data from Congress and the BOE. The BOE link is looked up automatically every night: if a published law still shows as awaiting, we have not found it yet.",
-    "open_boe": "Open the text in the BOE"
+    "open_boe": "Open the text in the BOE",
+    "step_not_published": "Not published in the BOE",
+    "tally": "{ayes} for · {noes} against",
+    "via_boe": "per the BOE",
+    "concluded_note": "The {legislature} has ended. A law passed by Congress that did not reach the BOE lapsed when Parliament was dissolved."
+  },
+  "new_legislature": {
+    "notice": "The {new} was constituted on {date} and the plenary has not voted yet. Meanwhile, this is the {old}.",
+    "see_new": "Deputies of the {new}"
   }
 }

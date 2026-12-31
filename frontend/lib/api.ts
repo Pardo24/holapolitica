@@ -134,6 +134,9 @@ export interface TrackerCard {
   /** The decisive vote: when, and what it meant (approved / rejected / null = not voted). */
   voted_at: string | null;
   verdict: 'approved' | 'rejected' | 'tie' | null;
+  /** Where the verdict comes from: a plenary vote we hold, or the BOE
+   *  resolution (decisions of the Diputación Permanente). */
+  verdict_source?: 'vote' | 'boe' | null;
   ayes: number | null;
   noes: number | null;
   abstentions: number | null;
@@ -170,6 +173,8 @@ export interface Legislature {
   start_date: string;
   end_date: string | null;
   status: 'active' | 'dissolved' | 'concluded';
+  /** Plenary votes recorded so far (0 for a term just constituted). */
+  vote_count?: number;
 }
 
 export type TopicKind = 'theme' | 'sdg';
@@ -1518,13 +1523,42 @@ export const CONGRESS_CHAMBER_ID = 1;
 export const FALLBACK_LEGISLATURE_ID = 1;
 
 /** The Congress term in office: `status === 'active'`, newest `start_date`
- *  first (two can briefly overlap around a constitution day). */
-export function pickActiveLegislature(rows: Legislature[]): Legislature | null {
+ *  first (two can briefly overlap around a constitution day). It may have
+ *  voted nothing yet: see {@link pickActiveLegislature} for the term the
+ *  site shows by default. */
+export function pickInOfficeLegislature(rows: Legislature[]): Legislature | null {
   return (
     rows
       .filter((l) => l.chamber_id === CONGRESS_CHAMBER_ID && l.status === 'active')
       .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? null
   );
+}
+
+/** The term every record page shows by default: the one in office once it
+ *  has voted, until then the newest that has. A chamber just constituted
+ *  (the XVI, 23 Dec 2026) votes nothing for weeks, and defaulting to it
+ *  left the laws, votes and tracker pages empty. Rows without
+ *  `vote_count` (an older API) count as having votes. */
+export function pickActiveLegislature(rows: Legislature[]): Legislature | null {
+  const inOffice = pickInOfficeLegislature(rows);
+  if (!inOffice || (inOffice.vote_count ?? 1) > 0) return inOffice;
+  return (
+    rows
+      .filter((l) => l.chamber_id === CONGRESS_CHAMBER_ID && (l.vote_count ?? 1) > 0)
+      .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? inOffice
+  );
+}
+
+/** The term in office when it has not voted yet (and the one shown
+ *  instead), for the "a new legislature has just started" notice; null
+ *  otherwise. */
+export function newLegislatureGap(
+  rows: Legislature[],
+): { inOffice: Legislature; shown: Legislature } | null {
+  const inOffice = pickInOfficeLegislature(rows);
+  const shown = pickActiveLegislature(rows);
+  if (!inOffice || !shown || inOffice.id === shown.id) return null;
+  return { inOffice, shown };
 }
 
 export const api = {

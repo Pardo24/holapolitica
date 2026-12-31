@@ -3139,6 +3139,14 @@
     "step_repealed": "Derogat pel Congrés",
     "step_awaiting_vote": "Pendent de votar al Congrés",
     "source_note": "Dades del Congrés i del BOE. L'enllaç amb el BOE es busca automàticament cada nit: si una llei publicada encara hi surt com a pendent, és que encara no l'hem trobat.",
-    "open_boe": "Obre el text al BOE"
+    "open_boe": "Obre el text al BOE",
+    "step_not_published": "Sense publicar al BOE",
+    "tally": "{ayes} sí · {noes} no",
+    "via_boe": "segons el BOE",
+    "concluded_note": "La {legislature} ja ha acabat. Una llei aprovada pel Congrés que no va arribar al BOE va decaure amb la dissolució de les Corts."
+  },
+  "new_legislature": {
+    "notice": "La {new} es va constituir el {date} i el ple encara no ha votat res. Mentrestant, aquí veus la {old}.",
+    "see_new": "Diputats de la {new}"
   }
 }

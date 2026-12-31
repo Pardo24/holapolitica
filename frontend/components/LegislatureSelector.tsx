@@ -91,12 +91,14 @@ export function LegislatureSelector({
           // end date, so it reads "XV (2023-actual)".
           const startYear = new Date(leg.start_date).getFullYear();
           const endYear = leg.end_date ? new Date(leg.end_date).getFullYear() : null;
+          // "actual" is the term in office (no end date), which is not
+          // always the default one: a new term shows the last until it votes.
           const endPart =
-            leg.id === activeId ? currentSuffix : endYear != null ? String(endYear) : '';
+            leg.end_date == null ? currentSuffix : endYear != null ? String(endYear) : '';
           // Collapse a same-year term ("2019-2019" → "2019"); the active
           // term keeps "2023-actual".
           const period =
-            !endPart || (endYear === startYear && leg.id !== activeId)
+            !endPart || (endYear === startYear && leg.end_date != null)
               ? String(startYear)
               : `${startYear}-${endPart}`;
           return (

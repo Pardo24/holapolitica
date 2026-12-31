@@ -3140,6 +3140,14 @@
     "step_repealed": "Derogado por el Congreso",
     "step_awaiting_vote": "Pendiente de votar en el Congreso",
     "source_note": "Datos del Congreso y del BOE. El enlace con el BOE se busca automáticamente cada noche: si una ley publicada aún aparece como pendiente, es que todavía no la hemos encontrado.",
-    "open_boe": "Abre el texto en el BOE"
+    "open_boe": "Abre el texto en el BOE",
+    "step_not_published": "Sin publicar en el BOE",
+    "tally": "{ayes} sí · {noes} no",
+    "via_boe": "según el BOE",
+    "concluded_note": "La {legislature} ya ha terminado. Una ley aprobada por el Congreso que no llegó al BOE decayó con la disolución de las Cortes."
+  },
+  "new_legislature": {
+    "notice": "La {new} se constituyó el {date} y el pleno todavía no ha votado nada. Mientras tanto, aquí ves la {old}.",
+    "see_new": "Diputados de la {new}"
   }
 }

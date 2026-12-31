@@ -13,7 +13,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { BottomSheet } from '@/components/BottomSheet';
 import { VotesLens } from '@/components/VotesLens';
 import { VotesFilterCard } from '@/components/VotesFilterCard';
-import { api, type Legislature, type VoteResult } from '@/lib/api';
+import { NewLegislatureNotice } from '@/components/NewLegislatureNotice';
+import { api, pickActiveLegislature, type Legislature, type VoteResult } from '@/lib/api';
 import { topicOptions } from '@/lib/topics';
 
 /**
@@ -129,7 +130,8 @@ async function VotesListTab({ params }: { params: SearchParams }) {
     .list()
     .then((rows) => rows.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)))
     .catch(() => [] as Legislature[]);
-  const activeLeg = legislatures.find((l) => l.status === 'active') ?? legislatures[0] ?? null;
+  // The term in office once it has voted; until then the one before it.
+  const activeLeg = pickActiveLegislature(legislatures) ?? legislatures[0] ?? null;
   const requestedId = params.legislature ? Number(params.legislature) : null;
   const selectedLeg =
     (requestedId != null && legislatures.find((l) => l.id === requestedId)) || activeLeg;
@@ -190,6 +192,7 @@ async function VotesListTab({ params }: { params: SearchParams }) {
 
   return (
     <div>
+      <NewLegislatureNotice legislatures={legislatures} shownId={selectedLegId} />
       <VotesLens
         state={{
           sort: params.sort === 'close' ? 'close' : 'recent',

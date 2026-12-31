@@ -2,15 +2,22 @@ import '@/app/styles/seguiment.css';
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { NewLegislatureNotice } from '@/components/NewLegislatureNotice';
 import { PageHeader } from '@/components/PageHeader';
 import { ArrowUpRight, Check, ClipboardCheck, Clock, X } from '@/components/icons';
-import { api, type Legislature, type TrackerCard, type TrackerResponse } from '@/lib/api';
+import {
+  api,
+  pickActiveLegislature,
+  type Legislature,
+  type TrackerCard,
+  type TrackerResponse,
+} from '@/lib/api';
 import { formatDMY } from '@/lib/dates';
 
 /**
  * `/seguiment`: what Congress approved, and what happened to it next.
  *
- * Laws: approved by the verdict of their votes, then published in the BOE
+ * Laws: approved when Congress passed the text itself, then published in the BOE
  * (under which official title, on which day) and in force from when.
  * Decree-laws run the other way round: the Government publishes them and
  * they are in force at once; Congress then convalidates them or repeals
@@ -36,10 +43,8 @@ export default async function SeguimentPage({
   const locale = await getLocale();
 
   const legislatures = await api.legislatures.list().catch(() => [] as Legislature[]);
-  const active =
-    [...legislatures]
-      .filter((l) => l.status === 'active')
-      .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? legislatures[0];
+  // The term in office once it has voted; until then the one before it.
+  const active = pickActiveLegislature(legislatures) ?? legislatures[0];
   const requested = Number(sp.leg);
   const leg =
     legislatures.find((l) => l.id === requested) ?? active ?? ({ id: 1, number: 'XV' } as Legislature);
@@ -67,6 +72,8 @@ export default async function SeguimentPage({
   const legName = (l: Legislature) =>
     (locale === 'es' ? l.name_es : locale === 'en' ? l.name_en : l.name_ca) || l.number;
 
+  // A finished term: what never reached the BOE is not "pending" any more.
+  const concluded = !!leg.end_date;
   const counts = data?.counts;
   const laws = (data?.laws ?? []).filter((c) => !pendingOnly || !c.boe_id);
   const decrees = (data?.decrees ?? []).filter((c) => !pendingOnly || c.verdict === null);
@@ -78,6 +85,8 @@ export default async function SeguimentPage({
         subtitle={t('subtitle')}
         icon={<ClipboardCheck size={20} strokeWidth={1.8} aria-hidden="true" />}
       />
+
+      <NewLegislatureNotice legislatures={legislatures} shownId={leg.id} />
 
       {switchable.length > 1 && (
         <nav className="track-legs" aria-label={t('legislature_label')}>
@@ -139,7 +148,7 @@ export default async function SeguimentPage({
             ) : (
               <ol className="track-list">
                 {laws.map((c) => (
-                  <LawRow key={c.id} card={c} locale={locale} t={t} />
+                  <LawRow key={c.id} card={c} locale={locale} t={t} concluded={concluded} />
                 ))}
               </ol>
             )
@@ -158,6 +167,9 @@ export default async function SeguimentPage({
             </ol>
           )}
 
+          {concluded && tab === 'lleis' && (
+            <p className="track-note">{t.raw('concluded_note').replace('{legislature}', legName(leg))}</p>
+          )}
           <p className="track-note">{t('source_note')}</p>
         </>
       )}
@@ -202,16 +214,35 @@ function Step({
   );
 }
 
-function LawRow({ card, locale, t }: { card: TrackerCard; locale: string; t: T }) {
+/** "177 sí · 163 no": the vote that passed the text, when we hold it. */
+function tally(card: TrackerCard, t: T): string | null {
+  if (card.ayes == null || card.noes == null || card.approved_by_assent) return null;
+  return t.raw('tally').replace('{ayes}', String(card.ayes)).replace('{noes}', String(card.noes));
+}
+
+function LawRow({
+  card,
+  locale,
+  t,
+  concluded,
+}: {
+  card: TrackerCard;
+  locale: string;
+  t: T;
+  concluded: boolean;
+}) {
   const name = officialName(card.boe_title);
   const inForce = card.boe_entry_in_force;
+  const votes = tally(card, t);
   return (
     <li className="track-row">
       <Link href={`/initiatives/${card.id}` as Route} className="track-row__title">
         {title(card, locale)}
       </Link>
       <ol className="track-steps">
-        <Step state="done" label={t('step_approved')} date={card.voted_at?.slice(0, 10)} />
+        <Step state="done" label={t('step_approved')} date={card.voted_at?.slice(0, 10)}>
+          {votes && <span className="track-step__hint">{votes}</span>}
+        </Step>
         {card.boe_id ? (
           <Step state="done" label={name ?? t('step_published')} date={card.boe_published_on}>
             {card.boe_url && (
@@ -227,6 +258,8 @@ function LawRow({ card, locale, t }: { card: TrackerCard; locale: string; t: T }
               </a>
             )}
           </Step>
+        ) : concluded ? (
+          <Step state="no" label={t('step_not_published')} />
         ) : (
           <Step state="waiting" label={t('step_awaiting_publication')} />
         )}
@@ -245,6 +278,9 @@ function LawRow({ card, locale, t }: { card: TrackerCard; locale: string; t: T }
 
 function DecreeRow({ card, locale, t }: { card: TrackerCard; locale: string; t: T }) {
   const name = officialName(card.boe_title);
+  // Decided while the chamber was dissolved (the Diputación Permanente):
+  // no vote file, the BOE resolution is the record.
+  const hint = card.verdict_source === 'boe' ? t('via_boe') : tally(card, t);
   return (
     <li className="track-row">
       <Link href={`/initiatives/${card.id}` as Route} className="track-row__title">
@@ -270,9 +306,13 @@ function DecreeRow({ card, locale, t }: { card: TrackerCard; locale: string; t: 
           <Step state="waiting" label={t('step_published_decree')} />
         )}
         {card.verdict === 'approved' ? (
-          <Step state="done" label={t('step_convalidated')} date={card.voted_at?.slice(0, 10)} />
+          <Step state="done" label={t('step_convalidated')} date={card.voted_at?.slice(0, 10)}>
+            {hint && <span className="track-step__hint">{hint}</span>}
+          </Step>
         ) : card.verdict === 'rejected' ? (
-          <Step state="no" label={t('step_repealed')} date={card.voted_at?.slice(0, 10)} />
+          <Step state="no" label={t('step_repealed')} date={card.voted_at?.slice(0, 10)}>
+            {hint && <span className="track-step__hint">{hint}</span>}
+          </Step>
         ) : (
           <Step state="waiting" label={t('step_awaiting_vote')} />
         )}

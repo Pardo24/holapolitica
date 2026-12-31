@@ -97,7 +97,8 @@ export default async function ElTeuDiputatPage({
   // constituency's makeup is the first thing you read.
   const byGroup = new Map<string, PartyGroup>();
   for (const d of deputies) {
-    const key = d.group_slug ?? '—';
+    // No group yet (a new legislature's first days): the electoral list.
+    const key = d.group_slug ?? d.group_short ?? '—';
     const g = byGroup.get(key);
     if (g) g.deputies.push(d);
     else byGroup.set(key, { slug: d.group_slug ?? '', short: d.group_short, color: d.group_color, deputies: [d] });

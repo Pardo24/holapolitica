@@ -22,9 +22,13 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { LawCard } from '@/components/LawCard';
 import { LawsFilterBar } from '@/components/LawsFilterBar';
 import { LawsLens } from '@/components/LawsLens';
+import { NewLegislatureNotice } from '@/components/NewLegislatureNotice';
 import { PageHeader } from '@/components/PageHeader';
 import {
   api,
+  FALLBACK_LEGISLATURE_ID,
+  pickActiveLegislature,
+  type Legislature,
   type AudienceCount,
   type InitiativeListItem,
   type ParliamentaryGroupSummary,
@@ -103,8 +107,10 @@ export default async function LleisPage({
   const sort: Sort = SORTS.includes(sp.sort as Sort) ? (sp.sort as Sort) : 'recent';
   const bigTwo: BigTwo | null = BIG_TWO.includes(sp.big_two as BigTwo) ? (sp.big_two as BigTwo) : null;
 
-  // The term in office: from 23 Dec 2026 the XVI, which starts empty.
-  const legislatureId = await api.legislatures.activeId();
+  // The term in office once it has voted; until then the one before it
+  // (the XVI, constituted 23 Dec 2026, starts empty).
+  const legislatures = await api.legislatures.list().catch(() => [] as Legislature[]);
+  const legislatureId = pickActiveLegislature(legislatures)?.id ?? FALLBACK_LEGISLATURE_ID;
 
   const [data, groups, topics, audiences] = await Promise.all([
     api.initiatives.list({
@@ -181,6 +187,8 @@ export default async function LleisPage({
           </Link>
         }
       />
+
+      <NewLegislatureNotice legislatures={legislatures} />
 
       <LawsLens
         state={{

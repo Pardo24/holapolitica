@@ -4,7 +4,12 @@ import { Map as MapIcon } from '@/components/icons';
 
 import { PageHeader } from '@/components/PageHeader';
 import { LegislatureSelector } from '@/components/LegislatureSelector';
-import { api, type Legislature, type ParliamentaryGroupSummary } from '@/lib/api';
+import {
+  api,
+  pickActiveLegislature,
+  type Legislature,
+  type ParliamentaryGroupSummary,
+} from '@/lib/api';
 import { displayGroupShort, groupAbbreviation } from '@/lib/groups';
 import { chesMixedParties, chesScore } from '@/lib/ches';
 
@@ -91,7 +96,8 @@ export default async function MapaPage({
     .list()
     .then((rows) => rows.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)))
     .catch(() => [] as Legislature[]);
-  const activeLeg = legislatures.find((l) => l.status === 'active') ?? legislatures[0] ?? null;
+  // The term in office once it has voted (groups exist); until then the one before it.
+  const activeLeg = pickActiveLegislature(legislatures) ?? legislatures[0] ?? null;
   const requestedId = legislature ? Number(legislature) : null;
   const selectedLeg =
     (requestedId != null && legislatures.find((l) => l.id === requestedId)) || activeLeg;

@@ -23,6 +23,7 @@ import { PartyBand } from '@/components/PartyBand';
 import { HomeQuickGrid } from '@/components/HomeQuickGrid';
 import { ProfilePicker } from '@/components/ProfilePicker';
 import { DissolvedNote } from '@/components/DissolvedNote';
+import { NewLegislatureNotice } from '@/components/NewLegislatureNotice';
 import { IntroNote } from '@/components/IntroNote';
 import { WelcomeWizard } from '@/components/WelcomeWizard';
 import { WhatsNew } from '@/components/WhatsNew';
@@ -37,6 +38,7 @@ import { topicNamesFor, type TopicNames } from '@/lib/topics';
 import {
   api,
   type HemicycleLayout,
+  type Legislature,
   type ParliamentaryGroupSummary,
   type ScheduledSession,
   type Topic,
@@ -103,6 +105,8 @@ export default async function HomePage() {
   // The term in office (XVI from 23 Dec 2026): the agenda and the chamber
   // map follow it. Never rejects; falls back to the XV id.
   const legIdP = api.legislatures.activeId();
+  // For the "the XVI has not voted yet" note (same cached request).
+  const legislaturesP = api.legislatures.list().catch(() => [] as Legislature[]);
   // Over-fetch then dedupe: a law voted several times in one pleno
   // (e.g. an RDL convalidation voted twice) produces multiple vote
   // rows sharing an expediente, which read as the same law twice on
@@ -437,6 +441,7 @@ export default async function HomePage() {
           className="home-hero__right"
         >
           <DissolvedNote dismissible />
+          <NewLegislatureNotice legislatures={await legislaturesP} />
           {latestVotes[0]?.voted_at && (
             // Compact: with the Corts dissolved the latest plenary is weeks
             // old, so it is a line to follow, not the headline of the column.
