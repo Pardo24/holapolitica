@@ -213,6 +213,12 @@ JOB_TIMEOUTS_S: dict[str, int] = {
     "monitor-catch-up-votes": 1800,
     # A new legislature's roster: 350 deputies, most of them new rows.
     "monitor-ingest-deputies": 900,
+    # Also killed at 180 s in the week to 31 Dec 2026: Wikipedia every
+    # night (9 of 9), the classifier and the declaration readers once each.
+    "monitor-enrich-wikipedia": 1800,
+    "monitor-classify-pending": 1800,
+    "monitor-asset-declarations": 3600,
+    "monitor-interest-declarations": 3600,
 }
 
 
