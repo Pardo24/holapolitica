@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Hola Política',
     short_name: 'Hola Política',
     description:
-      'Què vota cada diputat, en cada votació, classificat per tema. Plataforma cívica oberta — mirall, no megàfon.',
+      "Què aprova el Congrés i què se'n fa: qui vota què, la publicació al BOE i l'entrada en vigor. Plataforma cívica oberta. Mirall, no megàfon.",
     start_url: '/',
     scope: '/',
     display: 'standalone',
@@ -28,6 +28,13 @@ export default function manifest(): MetadataRoute.Manifest {
     // routes a returning visitor uses most.
     shortcuts: [
       {
+        name: 'Seguiment',
+        short_name: 'Seguiment',
+        description: 'Què ha aprovat el Congrés i què ha passat després',
+        url: '/seguiment',
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      },
+      {
         name: 'Crònica del ple',
         short_name: 'Avui',
         description: 'Última sessió plenària del Congrés',
@@ -39,13 +46,6 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: 'Votes',
         description: 'Cercador de votacions per tema, grup, data',
         url: '/votes',
-        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
-      },
-      {
-        name: 'Joc cívic',
-        short_name: 'Joc',
-        description: 'Aprèn jugant les votacions del Congrés',
-        url: '/joc',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
       },
       {
